@@ -1,26 +1,26 @@
-# HomeFlix Mesh - decentralized P2P library sharing companion.
-# Runs as the unprivileged "homeflix" user. It reads library.json and the
+# RomeFlix Mesh - decentralized P2P library sharing companion.
+# Runs as the unprivileged "romeflix" user. It reads library.json and the
 # media files to seed them, and stores its own state under
-# /var/lib/homeflix/mesh. Port 8100 is a high port, so no extra capability is
+# /var/lib/romeflix/mesh. Port 8100 is a high port, so no extra capability is
 # needed to bind it.
 [Unit]
-Description=HomeFlix Mesh - Compartición P2P descentralizada de la biblioteca
+Description=RomeFlix Mesh - Compartición P2P descentralizada de la biblioteca
 After=network.target
 Wants=network.target
 # The mesh is a companion to the main media server: it wants it running so the
 # library index (library.json) is populated. Weak Wants= only, with no ordering
-# on homeflix.service, so the mesh keeps running even if the server restarts.
-Wants=homeflix.service
+# on romeflix.service, so the mesh keeps running even if the server restarts.
+Wants=romeflix.service
 
 [Service]
 Type=simple
-User=homeflix
-Group=homeflix
+User=romeflix
+Group=romeflix
 Environment=NODE_ENV=production
-Environment=HOMEFLIX_MESH_DATA=/var/lib/homeflix/mesh
-Environment=HOMEFLIX_MESH_LIBRARY=/var/lib/homeflix/library.json
-WorkingDirectory=/opt/homeflix/share
-ExecStart=/usr/bin/node /opt/homeflix/share/src/index.js
+Environment=ROMEFLIX_MESH_DATA=/var/lib/romeflix/mesh
+Environment=ROMEFLIX_MESH_LIBRARY=/var/lib/romeflix/library.json
+WorkingDirectory=/opt/romeflix/share
+ExecStart=/usr/bin/node /opt/romeflix/share/src/index.js
 Restart=on-failure
 RestartSec=3
 
@@ -30,13 +30,13 @@ CapabilityBoundingSet=
 
 # Hardening. Note: MemoryDenyWriteExecute is NOT set because the V8 JIT needs
 # writable+executable pages. The mesh does not run ffmpeg nor touch the hardware
-# encoder, so PrivateDevices=yes is safe here. It must still read /media/homeflix
+# encoder, so PrivateDevices=yes is safe here. It must still read /media/romeflix
 # (ProtectSystem=strict keeps it read-only) to seed local files and write its own
-# state under /var/lib/homeflix/mesh.
+# state under /var/lib/romeflix/mesh.
 NoNewPrivileges=yes
 ProtectSystem=strict
-StateDirectory=homeflix
-ReadWritePaths=/var/lib/homeflix
+StateDirectory=romeflix
+ReadWritePaths=/var/lib/romeflix
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectHome=yes

@@ -1,27 +1,27 @@
 #!/bin/bash
-# homeflix-watchdog.sh - Connectivity watchdog (runs every 2 min via timer).
+# romeflix-watchdog.sh - Connectivity watchdog (runs every 2 min via timer).
 #
 # When the Pi has no connectivity (nmcli reports none/limited), no ethernet
 # carrier and there is a saved WiFi profile that is NOT currently connected
 # (e.g. the router changed or the Pi was moved to another house), it counts
-# a strike in /run/homeflix-watchdog.count. After 3 consecutive strikes it
-# falls back to setup mode: stop homeflix.service, bring the hotspot up and
+# a strike in /run/romeflix-watchdog.count. After 3 consecutive strikes it
+# falls back to setup mode: stop romeflix.service, bring the hotspot up and
 # start the configuration portal. Any healthy check resets the counter.
 # It never acts while the portal is already running.
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-COUNT_FILE="/run/homeflix-watchdog.count"
+COUNT_FILE="/run/romeflix-watchdog.count"
 THRESHOLD=3
-HOTSPOT_NAME="homeflix-hotspot"
+HOTSPOT_NAME="romeflix-hotspot"
 
-log() { echo "homeflix-watchdog: $*"; }
+log() { echo "romeflix-watchdog: $*"; }
 
 reset_counter() { rm -f "$COUNT_FILE"; }
 
 # Never act while the setup portal is already active.
-if systemctl is-active --quiet homeflix-portal.service; then
+if systemctl is-active --quiet romeflix-portal.service; then
     reset_counter
     exit 0
 fi
@@ -99,6 +99,6 @@ fi
 
 log "sin conectividad tras $THRESHOLD comprobaciones; volviendo a modo hotspot"
 reset_counter
-systemctl stop homeflix.service 2>/dev/null || true
-"$SCRIPT_DIR/homeflix-hotspot.sh" up
-systemctl start homeflix-portal.service
+systemctl stop romeflix.service 2>/dev/null || true
+"$SCRIPT_DIR/romeflix-hotspot.sh" up
+systemctl start romeflix-portal.service

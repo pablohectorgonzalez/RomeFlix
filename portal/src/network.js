@@ -1,13 +1,13 @@
 'use strict';
 
 /**
- * nmcli wrapper for the HomeFlix WiFi setup portal.
+ * nmcli wrapper for the RomeFlix WiFi setup portal.
  *
  * Runs as root in setup mode. All external commands are executed with
  * execFile and an argument array — never through a shell — so SSIDs and
  * passwords are passed verbatim without any injection risk.
  *
- * Mock mode (HOMEFLIX_PORTAL_MOCK=1) simulates nmcli for development on any
+ * Mock mode (ROMEFLIX_PORTAL_MOCK=1) simulates nmcli for development on any
  * machine: realistic fake networks, a connection that takes ~5 s and fails
  * when the password is exactly "fail".
  */
@@ -17,10 +17,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const MOCK = process.env.HOMEFLIX_PORTAL_MOCK === '1';
+const MOCK = process.env.ROMEFLIX_PORTAL_MOCK === '1';
 
-const HOTSPOT_CONNECTION = 'homeflix-hotspot';
-const HOTSPOT_SSID = 'HomeFlix-Setup';
+const HOTSPOT_CONNECTION = 'romeflix-hotspot';
+const HOTSPOT_SSID = 'RomeFlix-Setup';
 const CONNECT_TIMEOUT_MS = 45000;
 const CONNECT_DELAY_MS = 2000; // delay so the HTTP response reaches the client first
 const SERVICE_SWITCH_DELAY_MS = 3000; // delay so /api/state can still be answered
@@ -159,17 +159,17 @@ function describeConnectError(err) {
  * After a successful connection, hand control over to the main server.
  * Deferred so the portal can still answer /api/state for a few seconds.
  *
- * Order matters: `systemctl start homeflix.service` stops this very process
+ * Order matters: `systemctl start romeflix.service` stops this very process
  * (both services declare Conflicts=), so everything else must run first.
- * This achieves the same end state as `disable --now homeflix-portal`
- * followed by `enable + start homeflix` without killing ourselves halfway.
+ * This achieves the same end state as `disable --now romeflix-portal`
+ * followed by `enable + start romeflix` without killing ourselves halfway.
  */
 function scheduleServiceSwitch() {
   setTimeout(async () => {
     try {
-      await run('systemctl', ['enable', 'homeflix.service']);
-      await run('systemctl', ['disable', 'homeflix-portal.service']);
-      await run('systemctl', ['start', 'homeflix.service']);
+      await run('systemctl', ['enable', 'romeflix.service']);
+      await run('systemctl', ['disable', 'romeflix-portal.service']);
+      await run('systemctl', ['start', 'romeflix.service']);
     } catch (err) {
       // If we were killed by the Conflicts= stop, this never logs — fine.
       console.error('[portal] error al cambiar de servicio:', err.message);
@@ -190,7 +190,7 @@ async function performConnect(ssid, password) {
     state.ip = await getWifiIp().catch(() => null);
     state.mode = 'connected';
     state.lastError = null;
-    console.log(`[portal] conectado a "${ssid}", traspasando el control a homeflix.service`);
+    console.log(`[portal] conectado a "${ssid}", traspasando el control a romeflix.service`);
     scheduleServiceSwitch();
   } catch (err) {
     state.lastError = describeConnectError(err);
@@ -329,7 +329,7 @@ function getDevice() {
   // before callers append ".local".
   const shortHostname = (os.hostname() || '').split('.')[0];
   return {
-    hostname: shortHostname || 'homeflix',
+    hostname: shortHostname || 'romeflix',
     version: pkgVersion,
     model,
   };

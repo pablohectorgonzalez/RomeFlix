@@ -1,6 +1,6 @@
-# HomeFlix Mesh (`share/`)
+# RomeFlix Mesh (`share/`)
 
-Aplicación **independiente** que convierte cada instalación de HomeFlix en un **nodo** de una red
+Aplicación **independiente** que convierte cada instalación de RomeFlix en un **nodo** de una red
 P2P (BitTorrent). Permite compartir tu **propia** biblioteca (vídeos caseros/familiares, material del
 que tienes derechos) con otros nodos de confianza y reproducir la de ellos, **sin servidor central**.
 
@@ -10,14 +10,14 @@ que tienes derechos) con otros nodos de confianza y reproducir la de ellos, **si
 > la red.
 
 Corre como su propio proceso/servicio, en su propio puerto (por defecto **8100**) y con sus propias
-dependencias. El servidor HomeFlix se integra con la malla solo por HTTP; si la malla no responde,
+dependencias. El servidor RomeFlix se integra con la malla solo por HTTP; si la malla no responde,
 simplemente no aparece (degradación elegante). Este componente implementa el contrato
 [`docs/MESH.md`](../docs/MESH.md), que extiende [`docs/CONTRACT.md`](../docs/CONTRACT.md).
 
 ## Motor P2P
 
 - **Consumo/streaming:** **peerflix** (motor primario, como pide el contrato). Abre el magnet del
-  ítem remoto y sirve el fichero con soporte Range mientras descarga; HomeFlix Mesh lee de él por
+  ítem remoto y sirve el fichero con soporte Range mientras descarga; RomeFlix Mesh lee de él por
   streams y añade la gestión de Range, la caché LRU, el límite de streams simultáneos y el
   apagado por inactividad.
 - **Siembra (seed):** `create-torrent` origina el `.torrent`/magnet del fichero local y
@@ -52,22 +52,22 @@ pensados para la Raspberry Pi:
 
 | Variable | Por defecto | Descripción |
 |---|---|---|
-| `HOMEFLIX_MESH_PORT` | `8100` | Puerto de la API HTTP de Share |
-| `HOMEFLIX_MESH_HOST` | `127.0.0.1` | Interfaz de escucha de la API |
-| `HOMEFLIX_MESH_DATA` | `/var/lib/homeflix/mesh` | Datos: `node.key`, `node.json`, `catalog.json`, `peers.json`, `shares.json` |
-| `HOMEFLIX_MESH_LIBRARY` | `/var/lib/homeflix/library.json` | `library.json` de HomeFlix (rutas absolutas para sembrar) |
-| `HOMEFLIX_MESH_CACHE` | `<DATA>/cache` | Caché de streams y catálogos remotos |
-| `HOMEFLIX_MESH_CACHE_LIMIT` | `8 GiB` | Límite de caché en bytes (expulsión LRU) |
-| `HOMEFLIX_MESH_MAX_STREAMS` | `3` | Máximo de streams peerflix simultáneos (503 si se supera) |
-| `HOMEFLIX_MESH_IDLE_TIMEOUT` | `300000` | ms sin lectores antes de apagar un engine |
-| `HOMEFLIX_MESH_BOOTSTRAP` | `0.0.0.0` | Interfaz de enlace del nodo/DHT |
-| `HOMEFLIX_MESH_TRACKERS` | trackers públicos | Lista (separada por espacios/comas) de trackers embebidos |
-| `HOMEFLIX_MESH_TORRENT_DHT` | `true` | DHT de `torrent-stream`/`peerflix` para descubrir pares |
-| `HOMEFLIX_MESH_DHT_ENABLED` | `true` | DHT BEP44 para el puntero de "último catálogo" |
-| `HOMEFLIX_MESH_DHT_BOOTSTRAP` | bootstrap público | `false`/`none`/`off` = DHT aislado; o lista de routers |
+| `ROMEFLIX_MESH_PORT` | `8100` | Puerto de la API HTTP de Share |
+| `ROMEFLIX_MESH_HOST` | `127.0.0.1` | Interfaz de escucha de la API |
+| `ROMEFLIX_MESH_DATA` | `/var/lib/romeflix/mesh` | Datos: `node.key`, `node.json`, `catalog.json`, `peers.json`, `shares.json` |
+| `ROMEFLIX_MESH_LIBRARY` | `/var/lib/romeflix/library.json` | `library.json` de RomeFlix (rutas absolutas para sembrar) |
+| `ROMEFLIX_MESH_CACHE` | `<DATA>/cache` | Caché de streams y catálogos remotos |
+| `ROMEFLIX_MESH_CACHE_LIMIT` | `8 GiB` | Límite de caché en bytes (expulsión LRU) |
+| `ROMEFLIX_MESH_MAX_STREAMS` | `3` | Máximo de streams peerflix simultáneos (503 si se supera) |
+| `ROMEFLIX_MESH_IDLE_TIMEOUT` | `300000` | ms sin lectores antes de apagar un engine |
+| `ROMEFLIX_MESH_BOOTSTRAP` | `0.0.0.0` | Interfaz de enlace del nodo/DHT |
+| `ROMEFLIX_MESH_TRACKERS` | trackers públicos | Lista (separada por espacios/comas) de trackers embebidos |
+| `ROMEFLIX_MESH_TORRENT_DHT` | `true` | DHT de `torrent-stream`/`peerflix` para descubrir pares |
+| `ROMEFLIX_MESH_DHT_ENABLED` | `true` | DHT BEP44 para el puntero de "último catálogo" |
+| `ROMEFLIX_MESH_DHT_BOOTSTRAP` | bootstrap público | `false`/`none`/`off` = DHT aislado; o lista de routers |
 
-El servidor HomeFlix apunta a Share con el bloque `"mesh": { "enabled": true, "url": "http://127.0.0.1:8100" }`
-en `/etc/homeflix/config.json`.
+El servidor RomeFlix apunta a Share con el bloque `"mesh": { "enabled": true, "url": "http://127.0.0.1:8100" }`
+en `/etc/romeflix/config.json`.
 
 ## API (puerto 8100)
 
@@ -86,9 +86,9 @@ Errores como `{ "error": "…" }` con el status apropiado; todo el texto de usua
 | `POST /api/peers {code}` | añade un nodo por código; resuelve y **verifica la firma** de su catálogo → `201` |
 | `DELETE /api/peers/:node8` | elimina el nodo |
 | `POST /api/peers/:node8/refresh` | re-resuelve el catálogo (BEP44 → fallback) |
-| `GET /api/mesh/catalog` | agregado de ítems remotos, listo para HomeFlix |
+| `GET /api/mesh/catalog` | agregado de ítems remotos, listo para RomeFlix |
 | `GET /api/mesh/item/:node8/:shareId` | metadata completa de un ítem remoto |
-| `GET /api/mesh/stream/:node8/:shareId` | stream con Range del ítem (`X-HomeFlix-Mode: mesh`) |
+| `GET /api/mesh/stream/:node8/:shareId` | stream con Range del ítem (`X-RomeFlix-Mode: mesh`) |
 | `GET /api/mesh/thumb/:node8/:shareId.jpg` | miniatura del catálogo o 302 a placeholder |
 
 ## Estructura
@@ -101,13 +101,13 @@ share/
 │   ├── index.js          # arranque: config, identidad, siembra inicial, ciclo de vida, API
 │   ├── config.js         # env con valores por defecto
 │   ├── identity.js       # claves ed25519 (crypto nativo), nodeId, node.json
-│   ├── invite.js         # código de invitación HFX1- (codificar/decodificar defensivo)
+│   ├── invite.js         # código de invitación RFX1- (codificar/decodificar defensivo)
 │   ├── catalog.js        # construir/canonicalizar/firmar/verificar catálogo
 │   ├── seeder.js         # create-torrent + siembra (torrent-stream) del fichero y del catálogo
 │   ├── dht.js            # BEP44 put/get firmado con degradación
 │   ├── peers.js          # nodos suscritos: resolver catálogo (BEP44→fallback), verificar, persistir
 │   ├── consumer.js       # peerflix bajo demanda, streams Range, caché LRU, límites, idle timeout
-│   ├── library.js        # lectura de library.json de HomeFlix
+│   ├── library.js        # lectura de library.json de RomeFlix
 │   └── api.js            # rutas /api/*
 └── test/e2e.js           # test de aceptación con tracker local
 ```
@@ -127,20 +127,20 @@ desde A, lo añade en B por su código (verificando la firma del catálogo) y ha
 intactos). Al terminar apaga engines, tracker e instancias sin dejar procesos colgados. Desactiva
 ambos DHT y usa el tracker local para que el resultado sea determinista.
 
-## Desarrollo contra HomeFlix real
+## Desarrollo contra RomeFlix real
 
-Arranca Share apuntando al `library.json` que genera el servidor HomeFlix en desarrollo:
+Arranca Share apuntando al `library.json` que genera el servidor RomeFlix en desarrollo:
 
 ```bash
 cd share
-HOMEFLIX_MESH_LIBRARY=../.data/library.json \
-HOMEFLIX_MESH_DATA=./.data-mesh \
-HOMEFLIX_MESH_PORT=8100 \
+ROMEFLIX_MESH_LIBRARY=../.data/library.json \
+ROMEFLIX_MESH_DATA=./.data-mesh \
+ROMEFLIX_MESH_PORT=8100 \
 node src/index.js
 ```
 
-(El servidor de HomeFlix en dev se levanta, por ejemplo, con
-`HOMEFLIX_PORT=8080 HOMEFLIX_MEDIA=./sample-media HOMEFLIX_DATA=./.data node server/src/index.js`,
+(El servidor de RomeFlix en dev se levanta, por ejemplo, con
+`ROMEFLIX_PORT=8080 ROMEFLIX_MEDIA=./sample-media ROMEFLIX_DATA=./.data node server/src/index.js`,
 lo que escribe `./.data/library.json`.) Después:
 
 ```bash
@@ -158,6 +158,6 @@ curl -X POST http://127.0.0.1:8100/api/shares -H 'Content-Type: application/json
   excepción sin capturar.
 - Las firmas de catálogo se verifican con la clave del **código**, no con la de la red.
 - La clave privada se guarda en `node.key` (PEM) con permisos `600`.
-- Solo se siembran ficheros presentes en `library.json` de HomeFlix; nunca rutas arbitrarias del
+- Solo se siembran ficheros presentes en `library.json` de RomeFlix; nunca rutas arbitrarias del
   cliente. Los magnets se validan antes de pasarlos a peerflix y jamás se invoca un shell con
   interpolación.

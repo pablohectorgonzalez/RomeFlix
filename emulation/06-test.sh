@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Batería de pruebas end-to-end contra la HomeFlix del Pi emulado (vía hostfwd 8080→80):
+# Batería de pruebas end-to-end contra la RomeFlix del Pi emulado (vía hostfwd 8080→80):
 # estado, automontaje del USB, biblioteca, búsqueda, miniaturas y streaming con Range.
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
@@ -21,7 +21,7 @@ pycheck() { # pycheck <url> <script-args…> <<'PY' ... PY
 msg "Esperando a que $BASE responda…"
 for i in $(seq 1 60); do
   curl -fsS -m 5 "$BASE/api/status" >/dev/null 2>&1 && break
-  [ "$i" = 60 ] && die "el servidor no responde — ¿corre homeflix.service en el huésped?"
+  [ "$i" = 60 ] && die "el servidor no responde — ¿corre romeflix.service en el huésped?"
   sleep 5
 done
 
@@ -91,7 +91,7 @@ print(rows["movies"]["items"][0]["id"])' 2>/dev/null || echo "")"
 if [ -n "$ID" ]; then
   HDRS="$(curl -fsS -D- -o /dev/null -H "Range: bytes=0-1023" "$BASE/api/stream/$ID")"
   CODE="$(echo "$HDRS" | grep -oiE "^HTTP/[0-9.]+ [0-9]+" | awk '{print $2}')"
-  MODE="$(echo "$HDRS" | grep -oiE "x-homeflix-mode: [a-z]+" | awk '{print $2}')"
+  MODE="$(echo "$HDRS" | grep -oiE "x-romeflix-mode: [a-z]+" | awk '{print $2}')"
   if echo "$CODE" | grep -qE "20(0|6)"; then ok "stream $CODE (modo: ${MODE:-?}) con Range"; else bad "Range devolvió $CODE"; fi
 else bad "no hay película para probar stream"; fi
 

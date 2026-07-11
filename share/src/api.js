@@ -1,6 +1,6 @@
 'use strict';
 
-// HTTP API for HomeFlix Mesh (port 8100). Built on Node's native http module to
+// HTTP API for RomeFlix Mesh (port 8100). Built on Node's native http module to
 // keep the mesh app dependency-light. All user-facing text is in Spanish.
 
 const { pipeline } = require('stream');
@@ -113,7 +113,7 @@ function createHandler(ctx) {
 
   function handleRoot(req, res) {
     sendJson(res, 200, {
-      app: 'HomeFlix Mesh',
+      app: 'RomeFlix Mesh',
       nodeId: identity.id,
       node8: identity.node8,
       name: identity.name,
@@ -266,7 +266,7 @@ function createHandler(ctx) {
       result = await consumer.openRange(node8, shareId, target.magnet, req.headers.range || null);
     } catch (err) {
       if (err.code === 'RANGE_NOT_SATISFIABLE') {
-        res.writeHead(416, { 'Content-Range': `bytes */${err.total}`, 'X-HomeFlix-Mode': 'mesh' });
+        res.writeHead(416, { 'Content-Range': `bytes */${err.total}`, 'X-RomeFlix-Mode': 'mesh' });
         return res.end();
       }
       if (res.headersSent) { try { res.end(); } catch { /* ignore */ } return undefined; }
@@ -278,7 +278,7 @@ function createHandler(ctx) {
       'Content-Type': contentType,
       'Accept-Ranges': 'bytes',
       'Content-Length': result.length,
-      'X-HomeFlix-Mode': 'mesh',
+      'X-RomeFlix-Mode': 'mesh',
       'Cache-Control': 'no-store'
     };
     if (result.partial) {
@@ -315,7 +315,7 @@ function createHandler(ctx) {
     const declaredType = meta.split(';')[0].trim().toLowerCase();
     // Never trust the peer-declared MIME. Only serve a known raster image type,
     // with a hard-set Content-Type from the allowlist plus nosniff, so the
-    // HomeFlix same origin can never be coerced into executing a thumbnail as
+    // RomeFlix same origin can never be coerced into executing a thumbnail as
     // active content (e.g. an SVG with an inline <script>).
     if (!SAFE_THUMB_TYPES.has(declaredType)) return placeholder();
     const isBase64 = /;base64/i.test(meta);

@@ -1,6 +1,6 @@
 'use strict';
 
-// Read-only view of the HomeFlix library.json. Share is a local, trusted
+// Read-only view of the RomeFlix library.json. Share is a local, trusted
 // companion, so it reads the library directly to obtain absolute file paths for
 // seeding. Only items present in this library may ever be seeded — arbitrary
 // client paths are never accepted.

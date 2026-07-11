@@ -1,0 +1,13 @@
+# RomeFlix - per-device USB automount, instantiated by udev via
+# ENV{SYSTEMD_WANTS}+="romeflix-usbmount@%k.service" (%i = kernel name, e.g. sda1).
+# BindsTo= ties the unit to the device: unplugging stops it and runs ExecStop.
+[Unit]
+Description=RomeFlix - Montaje automático de USB (%i)
+BindsTo=dev-%i.device
+After=dev-%i.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/romeflix/system/bin/romeflix-usbmount.sh add %i
+ExecStop=/opt/romeflix/system/bin/romeflix-usbmount.sh remove %i

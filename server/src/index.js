@@ -1,6 +1,6 @@
 'use strict';
 
-// HomeFlix server entrypoint: loads configuration, prepares the data
+// RomeFlix server entrypoint: loads configuration, prepares the data
 // directory, restores the library index, starts the scanner and serves the
 // web app plus the /api/* endpoints.
 
@@ -87,9 +87,9 @@ function main() {
 
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {
-      console.error(`[server] El puerto ${config.port} ya está en uso. Define HOMEFLIX_PORT para usar otro puerto.`);
+      console.error(`[server] El puerto ${config.port} ya está en uso. Define ROMEFLIX_PORT para usar otro puerto.`);
     } else if (err.code === 'EACCES') {
-      console.error(`[server] Sin permisos para usar el puerto ${config.port}. En desarrollo usa HOMEFLIX_PORT=8080.`);
+      console.error(`[server] Sin permisos para usar el puerto ${config.port}. En desarrollo usa ROMEFLIX_PORT=8080.`);
     } else {
       console.error(`[server] No se pudo iniciar el servidor: ${err.message}`);
     }

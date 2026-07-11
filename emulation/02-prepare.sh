@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Prepara la tarjeta SD virtual a partir de la imagen base (o de una imagen HomeFlix ya
+# Prepara la tarjeta SD virtual a partir de la imagen base (o de una imagen RomeFlix ya
 # construida) SIN root: extrae kernel/DTB con mtools e inyecta la configuración de primer
 # arranque (usuario admin + ssh) en la partición de arranque FAT.
 #
 # Uso:
 #   ./02-prepare.sh                      # usa la imagen base oficial (modo stock)
-#   ./02-prepare.sh ../homeflix-1.0.0.img.xz   # usa una imagen generada por image/build.sh
+#   ./02-prepare.sh ../romeflix-1.0.0.img.xz   # usa una imagen generada por image/build.sh
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 require parted mcopy openssl xz
@@ -13,7 +13,7 @@ export MTOOLS_SKIP_CHECK=1
 
 SRC="${1:-$BASE_IMG}"
 MODE=stock
-[ "$SRC" = "$BASE_IMG" ] || MODE=homeflix
+[ "$SRC" = "$BASE_IMG" ] || MODE=romeflix
 
 [ -f "$SRC" ] || die "no existe $SRC — ejecuta primero ./01-fetch-base.sh (o pasa la ruta de una imagen)"
 mkdir -p "$WORK_DIR"
@@ -44,7 +44,7 @@ if [ "$MODE" = stock ]; then
   mcopy -o -i "$BOOT" "$WORK_DIR/userconf.txt" ::userconf.txt
   mcopy -o -i "$BOOT" "$WORK_DIR/ssh" ::ssh
 else
-  msg "Imagen HomeFlix: conserva su propio userconf.txt y ssh ya habilitado."
+  msg "Imagen RomeFlix: conserva su propio userconf.txt y ssh ya habilitado."
 fi
 
 rm -f "$RESIZED_FLAG"

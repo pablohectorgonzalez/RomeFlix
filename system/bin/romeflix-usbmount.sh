@@ -1,11 +1,11 @@
 #!/bin/bash
-# homeflix-usbmount.sh - Mount/unmount USB media partitions under /media/homeflix.
+# romeflix-usbmount.sh - Mount/unmount USB media partitions under /media/romeflix.
 #
-# Usage: homeflix-usbmount.sh add|remove <kernel-device>   (e.g. sda1)
+# Usage: romeflix-usbmount.sh add|remove <kernel-device>   (e.g. sda1)
 #
-# add:    mounts /dev/<dev> at /media/homeflix/<LABEL|UUID|dev> (label sanitized
+# add:    mounts /dev/<dev> at /media/romeflix/<LABEL|UUID|dev> (label sanitized
 #         to [A-Za-z0-9._-], name collisions resolved with -2, -3, ...).
-#         Per-filesystem options: vfat/exfat/ntfs get uid/gid of the homeflix
+#         Per-filesystem options: vfat/exfat/ntfs get uid/gid of the romeflix
 #         user plus fmask=0133,dmask=0022; ntfs prefers the in-kernel ntfs3
 #         driver with fallback to ntfs-3g (FUSE); everything else (ext4, ...)
 #         mounts with default options. Falls back to read-only when a
@@ -13,14 +13,14 @@
 # remove: lazy-unmounts every mountpoint of the device and removes the
 #         (now empty) directories.
 #
-# Invoked by homeflix-usbmount@.service, instantiated from the udev rule.
+# Invoked by romeflix-usbmount@.service, instantiated from the udev rule.
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
-MOUNT_BASE="/media/homeflix"
-SERVICE_USER="homeflix"
+MOUNT_BASE="/media/romeflix"
+SERVICE_USER="romeflix"
 
-log() { echo "homeflix-usbmount: $*"; }
+log() { echo "romeflix-usbmount: $*"; }
 
 usage() {
     echo "Uso: $(basename "$0") add|remove <dispositivo-kernel>  (ej: sda1)" >&2

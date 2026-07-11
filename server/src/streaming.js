@@ -1,6 +1,6 @@
 'use strict';
 
-// Playback engine. Three modes, advertised via the X-HomeFlix-Mode header:
+// Playback engine. Three modes, advertised via the X-RomeFlix-Mode header:
 //   direct    — the file itself, with full HTTP Range support (206 responses)
 //   remux     — compatible codecs in an incompatible container: ffmpeg -c copy
 //               piped as fragmented MP4 (progressive, chunked, no HLS)
@@ -156,7 +156,7 @@ function serveDirect(req, res, item, size) {
   res.set({
     'Accept-Ranges': 'bytes',
     'Content-Type': MIME_BY_CONTAINER[container] || 'video/mp4',
-    'X-HomeFlix-Mode': 'direct'
+    'X-RomeFlix-Mode': 'direct'
   });
 
   let start = 0;
@@ -224,7 +224,7 @@ function serveFfmpeg(req, res, item, config, options) {
 
   const headers = {
     'Content-Type': 'video/mp4',
-    'X-HomeFlix-Mode': mode,
+    'X-RomeFlix-Mode': mode,
     'Accept-Ranges': 'none',
     'Cache-Control': 'no-store'
   };

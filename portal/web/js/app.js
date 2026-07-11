@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * HomeFlix setup portal wizard.
+ * RomeFlix setup portal wizard.
  * Steps: welcome -> networks -> password (skipped for open networks) -> connecting.
  * While connecting, /api/state is polled for as long as the hotspot is
  * reachable so a failed attempt sends the user back to the network list.
@@ -19,12 +19,12 @@
   var unreachableCount = 0;
   // mDNS name of the device; refreshed from GET /api/device so custom
   // hostnames show accurate instructions. Sensible default until then.
-  var mdnsHostname = 'homeflix.local';
+  var mdnsHostname = 'romeflix.local';
 
-  /** Rewrite every hardcoded http://homeflix.local notice with the real name. */
+  /** Rewrite every hardcoded http://romeflix.local notice with the real name. */
   function applyHostname(hostname) {
     mdnsHostname = hostname + '.local';
-    var targets = document.querySelectorAll('.homeflix-url');
+    var targets = document.querySelectorAll('.romeflix-url');
     for (var i = 0; i < targets.length; i++) {
       targets[i].textContent = 'http://' + mdnsHostname;
     }
@@ -236,7 +236,7 @@
       })
       .catch(function () {
         submitBtn.disabled = false;
-        var message = 'No se pudo contactar con HomeFlix. Comprueba que sigues conectado a la red HomeFlix-Setup.';
+        var message = 'No se pudo contactar con RomeFlix. Comprueba que sigues conectado a la red RomeFlix-Setup.';
         if (selectedNetwork && selectedNetwork.security) {
           showPasswordError(message);
         } else {
@@ -250,9 +250,9 @@
     $('connecting-progress').classList.remove('hidden');
     $('connecting-success').classList.add('hidden');
     $('connecting-text').textContent =
-      'HomeFlix se está conectando a «' + ssid + '». Esto puede tardar hasta un minuto.';
+      'RomeFlix se está conectando a «' + ssid + '». Esto puede tardar hasta un minuto.';
     $('success-text').textContent =
-      'HomeFlix ya está conectado a «' + ssid + '» y disponible en http://' + hostname + '.';
+      'RomeFlix ya está conectado a «' + ssid + '» y disponible en http://' + hostname + '.';
     showStep('connecting');
     startPolling(ssid);
   }
@@ -322,10 +322,10 @@
       .then(function (device) {
         if (device.hostname) applyHostname(device.hostname);
         $('device-info').textContent =
-          'HomeFlix v' + device.version + ' · ' + device.model + ' · ' + device.hostname + '.local';
+          'RomeFlix v' + device.version + ' · ' + device.model + ' · ' + device.hostname + '.local';
       })
       .catch(function () {
-        $('device-info').textContent = 'HomeFlix';
+        $('device-info').textContent = 'RomeFlix';
       });
   }
 

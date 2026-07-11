@@ -1,6 +1,6 @@
-# HomeFlix Mesh — Contrato del componente de streaming descentralizado (v1)
+# RomeFlix Mesh — Contrato del componente de streaming descentralizado (v1)
 
-Aplicación **independiente** que convierte cada instalación de HomeFlix en un **nodo** de una
+Aplicación **independiente** que convierte cada instalación de RomeFlix en un **nodo** de una
 red P2P (BitTorrent). Permite compartir tu propia biblioteca (videos caseros/familiares) con
 otros nodos de confianza y reproducir la de ellos, **sin servidor central**. Este documento es
 vinculante y extiende [CONTRACT.md](CONTRACT.md).
@@ -16,7 +16,7 @@ vinculante y extiende [CONTRACT.md](CONTRACT.md).
   no con lo que devuelva la red.
 - **Independiente:** corre como su propio servicio/proceso (`share/`), su propio puerto y sus
   propias dependencias. **No** contamina la regla "express única dependencia" del servidor
-  HomeFlix: el servidor se integra con la malla solo por HTTP (usando `fetch` nativo de Node 18+).
+  RomeFlix: el servidor se integra con la malla solo por HTTP (usando `fetch` nativo de Node 18+).
 
 ## Motor P2P (peerflix + siembra)
 
@@ -49,7 +49,7 @@ vinculante y extiende [CONTRACT.md](CONTRACT.md).
 
 - Contenido: `{ v:1, id, pk, name, cat, tr }` donde `pk` = clave pública raw en base64url,
   `cat` = infoHash del catálogo (40 hex, arranque), `tr` = lista de trackers embebidos.
-- Serialización: `"HFX1-" + base64url(JSON)`. Forma enlace: `homeflix-mesh://<código>`.
+- Serialización: `"RFX1-" + base64url(JSON)`. Forma enlace: `romeflix-mesh://<código>`.
 - Parseo defensivo: validar prefijo, base64url, JSON, `pk` de 32 bytes, `cat` 40-hex, longitudes
   máximas. Entrada inválida → error claro, nunca excepción sin capturar.
 
@@ -81,22 +81,22 @@ Fichero `<meshData>/catalog.json`:
 
 ## Origen de la biblioteca local
 
-Share necesita la **ruta absoluta** de los ficheros para sembrar; la API de HomeFlix no las
+Share necesita la **ruta absoluta** de los ficheros para sembrar; la API de RomeFlix no las
 expone a clientes por seguridad. Como Share es un companion **local y de confianza**, lee
-directamente `library.json` de HomeFlix:
-`meshConfig.homeflixLibrary` (default `/var/lib/homeflix/library.json`; en dev, override por env).
+directamente `library.json` de RomeFlix:
+`meshConfig.romeflixLibrary` (default `/var/lib/romeflix/library.json`; en dev, override por env).
 Solo puede sembrar ficheros que existan en esa biblioteca (nunca rutas arbitrarias del cliente).
 
 ## Configuración
 
 - **Share** (`<meshData>/config` vía env, sin fichero propio obligatorio):
-  `HOMEFLIX_MESH_PORT` (default 80**8100**), `HOMEFLIX_MESH_DATA` (default `/var/lib/homeflix/mesh`),
-  `HOMEFLIX_MESH_LIBRARY` (default `/var/lib/homeflix/library.json`),
-  `HOMEFLIX_MESH_CACHE` (default `<meshData>/cache`),
-  `HOMEFLIX_MESH_CACHE_LIMIT` (bytes, default 8 GiB, con expulsión LRU),
-  `HOMEFLIX_MESH_MAX_STREAMS` (peerflix simultáneos, default 3),
-  `HOMEFLIX_MESH_BOOTSTRAP` (nodo bind, default `0.0.0.0`).
-- **HomeFlix server** (añadir a `/etc/homeflix/config.json`):
+  `ROMEFLIX_MESH_PORT` (default 80**8100**), `ROMEFLIX_MESH_DATA` (default `/var/lib/romeflix/mesh`),
+  `ROMEFLIX_MESH_LIBRARY` (default `/var/lib/romeflix/library.json`),
+  `ROMEFLIX_MESH_CACHE` (default `<meshData>/cache`),
+  `ROMEFLIX_MESH_CACHE_LIMIT` (bytes, default 8 GiB, con expulsión LRU),
+  `ROMEFLIX_MESH_MAX_STREAMS` (peerflix simultáneos, default 3),
+  `ROMEFLIX_MESH_BOOTSTRAP` (nodo bind, default `0.0.0.0`).
+- **RomeFlix server** (añadir a `/etc/romeflix/config.json`):
   ```json
   "mesh": { "enabled": true, "url": "http://127.0.0.1:8100" }
   ```
@@ -112,28 +112,28 @@ Errores: `{ "error": "…" }` + status. Todo texto de usuario en español.
 | `GET /api/identity` | `{ id, node8, name, inviteCode, link }` |
 | `POST /api/identity {name}` | renombra el nodo, re-firma y re-siembra el catálogo |
 | `GET /api/shares` | ítems locales compartidos: `[{ shareId, title, type, category, length, seeding, peers }]` |
-| `POST /api/shares {itemId}` | comparte un ítem de la biblioteca HomeFlix (por su id); crea torrent, siembra, actualiza catálogo. `202` |
+| `POST /api/shares {itemId}` | comparte un ítem de la biblioteca RomeFlix (por su id); crea torrent, siembra, actualiza catálogo. `202` |
 | `POST /api/shares/bulk {category}` | comparte toda una categoría (o `"all"`) |
 | `DELETE /api/shares/:shareId` | deja de compartir (para el seed, actualiza catálogo) |
 | `GET /api/peers` | `[{ id, node8, name, itemCount, lastSyncAt, online }]` |
 | `POST /api/peers {code}` | añade un nodo por código de invitación; resuelve y verifica su catálogo. `201` |
 | `DELETE /api/peers/:node8` | elimina el nodo suscrito |
 | `POST /api/peers/:node8/refresh` | re-resuelve el catálogo (BEP44 → fallback) |
-| `GET /api/mesh/catalog` | **agregado** de ítems remotos de todos los nodos, listo para HomeFlix: `{ items: [{ id:"mesh:<node8>:<shareId>", node8, nodeName, title, type, year, show, season, episode, duration, width, height, length, hasThumb }] }` |
+| `GET /api/mesh/catalog` | **agregado** de ítems remotos de todos los nodos, listo para RomeFlix: `{ items: [{ id:"mesh:<node8>:<shareId>", node8, nodeName, title, type, year, show, season, episode, duration, width, height, length, hasThumb }] }` |
 | `GET /api/mesh/item/:node8/:shareId` | metadata completa de un ítem remoto |
-| `GET /api/mesh/stream/:node8/:shareId` | inicia (si hace falta) el peerflix del magnet y hace **stream** con soporte Range; header `X-HomeFlix-Mode: mesh` |
+| `GET /api/mesh/stream/:node8/:shareId` | inicia (si hace falta) el peerflix del magnet y hace **stream** con soporte Range; header `X-RomeFlix-Mode: mesh` |
 | `GET /api/mesh/thumb/:node8/:shareId.jpg` | miniatura del catálogo (si la trae) o 302 a placeholder |
 
 - **Ciclo de vida del consumo:** peerflix se arranca **bajo demanda** al primer `/stream`, se
   reutiliza mientras haya actividad, y se detiene tras `idleTimeout` (default 5 min) sin lectores.
-  Respetar `HOMEFLIX_MESH_MAX_STREAMS` (503 si se supera). Al parar: destruir engine, no dejar
+  Respetar `ROMEFLIX_MESH_MAX_STREAMS` (503 si se supera). Al parar: destruir engine, no dejar
   procesos ni descriptores colgados. La caché se limita por `CACHE_LIMIT` con expulsión LRU.
 - **Seguridad del consumo:** confinar toda escritura a `cache/` (rechazar rutas de torrent con
   `..`/absolutas/traversal); validar `node8` (`^[a-f0-9]{8}$`) y `shareId` (`^[a-f0-9]{40}$`);
   validar magnets antes de pasarlos a peerflix (execFile/spawn con args en array si se usa CLI,
   jamás shell).
 
-## Integración con el servidor HomeFlix (`server/`, solo express + fetch)
+## Integración con el servidor RomeFlix (`server/`, solo express + fetch)
 
 Nuevo módulo `server/src/mesh.js` (cliente HTTP hacia Share, con timeout corto y caché de ~10 s):
 
@@ -144,15 +144,15 @@ Nuevo módulo `server/src/mesh.js` (cliente HTTP hacia Share, con timeout corto 
 - `GET /api/items/:id`: si el id casa `^mesh:[a-f0-9]{8}:[a-f0-9]{40}$`, delega en Share
   (`/api/mesh/item/...`).
 - `GET /api/stream/:id`: para ids mesh, **proxy** del stream de Share preservando `Range`,
-  `Content-Range`, status 206/200/416 y `Content-Type`; fijar `X-HomeFlix-Mode: mesh`. Matar el
+  `Content-Range`, status 206/200/416 y `Content-Type`; fijar `X-RomeFlix-Mode: mesh`. Matar el
   proxy si el cliente cierra. **Sin SSRF:** la URL destino se construye SOLO desde `config.mesh.url`
   + ids validados, nunca desde parámetros del cliente.
 - `GET /api/thumb/:id.jpg` (y poster): para ids mesh, proxy de la miniatura de Share.
-- **Proxy de gestión** para que la web administre la malla desde HomeFlix:
+- **Proxy de gestión** para que la web administre la malla desde RomeFlix:
   `('/api/mesh/*')` (identity, shares, peers, status) → reenviar a Share. Validar métodos/rutas
   permitidas (allowlist), no un proxy abierto.
 - `config.js`: default `mesh:{ enabled:true, url:"http://127.0.0.1:8100" }`; override por
-  `HOMEFLIX_MESH_URL` / `HOMEFLIX_MESH_ENABLED`.
+  `ROMEFLIX_MESH_URL` / `ROMEFLIX_MESH_ENABLED`.
 - Mantener `express` como única dependencia de runtime del servidor.
 
 ## Integración con la web (`web/`)
@@ -164,25 +164,25 @@ Nuevo módulo `server/src/mesh.js` (cliente HTTP hacia Share, con timeout corto 
   catálogo; mostrar indicador "Cargando de la red…" cuando el buffer se agote. El selector de
   calidad no aplica a mesh.
 - **Nueva pantalla `#/mesh` "Red / Malla"** (accesible desde Ajustes):
-  1. **Tu nodo:** nombre editable, **código de invitación** copiable (+ enlace `homeflix-mesh://`),
+  1. **Tu nodo:** nombre editable, **código de invitación** copiable (+ enlace `romeflix-mesh://`),
      con aviso "Comparte solo contenido tuyo".
   2. **Compartir:** lista de tu biblioteca con interruptor por ítem + botón "compartir toda una
      categoría"; muestra estado de siembra (nº de pares).
   3. **Nodos:** campo para pegar un código de invitación + botón añadir; lista de nodos suscritos
      con nombre, nº de títulos, último sync, botón refrescar y eliminar.
-  Todo vía los endpoints `/api/mesh/*` proxied por el servidor HomeFlix (misma-origen).
+  Todo vía los endpoints `/api/mesh/*` proxied por el servidor RomeFlix (misma-origen).
 - Estados vacíos amables ("Aún no compartes nada", "Añade el código de un familiar para ver su
   biblioteca"). Sin dependencias ni CDNs (regla del contrato base).
 
 ## Integración de sistema (`system/`, `install.sh`, `image/`)
 
-- Nueva unit `system/systemd/homeflix-mesh.service`: `node /opt/homeflix/share/src/index.js`,
-  `User=homeflix` (grupos ya incluyen acceso a media y a `/var/lib/homeflix`), `After=network.target`,
-  `Wants=homeflix.service`, `Restart=on-failure`. Puertos altos (8100) → no requiere capacidad
-  extra. Hardening análogo a `homeflix.service` con `ReadWritePaths=/var/lib/homeflix`.
+- Nueva unit `system/systemd/romeflix-mesh.service`: `node /opt/romeflix/share/src/index.js`,
+  `User=romeflix` (grupos ya incluyen acceso a media y a `/var/lib/romeflix`), `After=network.target`,
+  `Wants=romeflix.service`, `Restart=on-failure`. Puertos altos (8100) → no requiere capacidad
+  extra. Hardening análogo a `romeflix.service` con `ReadWritePaths=/var/lib/romeflix`.
 - `install.sh` e `image/build.sh`: `npm ci --omit=dev` también en `share/`; instalar y
-  `systemctl enable homeflix-mesh.service`; añadir el bloque `mesh` a la config por defecto;
-  crear `/var/lib/homeflix/mesh` (owner homeflix). `--uninstall` también lo revierte.
+  `systemctl enable romeflix-mesh.service`; añadir el bloque `mesh` a la config por defecto;
+  crear `/var/lib/romeflix/mesh` (owner romeflix). `--uninstall` también lo revierte.
 - Rsync ya excluye lo pesado; `share/` se copia como el resto de componentes.
 
 ## Test end-to-end local (`share/test/e2e.js`) — criterio de aceptación
@@ -199,8 +199,8 @@ de prueba que apunta a `sample-media/`:
 4. Limpieza: parar engines, trackers e instancias sin procesos colgados.
 
 El builder ejecuta este test hasta verlo en verde. Documentar en `share/README.md` cómo correrlo
-(`node test/e2e.js`) y cómo probar contra HomeFlix real en dev
-(`HOMEFLIX_MESH_LIBRARY=./.data/library.json node src/index.js`).
+(`node test/e2e.js`) y cómo probar contra RomeFlix real en dev
+(`ROMEFLIX_MESH_LIBRARY=./.data/library.json node src/index.js`).
 
 ## Estructura de archivos (componente mesh)
 
@@ -218,7 +218,7 @@ share/
 │   ├── dht.js            # BEP44 put/get firmado (con degradación)
 │   ├── peers.js          # nodos suscritos: resolver catálogo, persistencia
 │   ├── consumer.js       # peerflix bajo demanda, streams, caché LRU, límites
-│   ├── library.js        # lectura de library.json de HomeFlix
+│   ├── library.js        # lectura de library.json de RomeFlix
 │   └── api.js            # rutas /api/* de Share
 └── test/e2e.js           # test de aceptación con tracker local
 ```

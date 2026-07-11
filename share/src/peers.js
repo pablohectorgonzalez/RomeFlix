@@ -285,7 +285,7 @@ class PeersStore {
     return this.peers.size;
   }
 
-  // Aggregate remote items across all peers, shaped for HomeFlix.
+  // Aggregate remote items across all peers, shaped for RomeFlix.
   aggregatedItems() {
     const items = [];
     for (const record of this.peers.values()) {

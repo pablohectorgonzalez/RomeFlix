@@ -1,6 +1,6 @@
 'use strict';
 
-// End-to-end acceptance test for HomeFlix Mesh (the mesh contract's acceptance
+// End-to-end acceptance test for RomeFlix Mesh (the mesh contract's acceptance
 // criterion). It runs entirely offline: a local BitTorrent tracker plus two
 // Share nodes (A and B), each with its own data dir, HTTP port and a test
 // library.json pointing at ../../sample-media. The test exercises the real HTTP
@@ -12,7 +12,7 @@
 //      shows up in B's GET /api/mesh/catalog.
 //   3. B streams the item (GET /api/mesh/stream/<node8>/<shareId>) with a Range
 //      header and receives real video bytes (206, non-empty body, container
-//      magic bytes intact), with X-HomeFlix-Mode: mesh.
+//      magic bytes intact), with X-RomeFlix-Mode: mesh.
 //   4. Teardown: both nodes and the tracker stop with no lingering engines.
 //
 // Discovery is deterministic: the BEP44 catalog-pointer DHT and the torrent DHT
@@ -42,13 +42,13 @@ function log(step, msg) {
   process.stdout.write(`[e2e] ${step} ${msg}\n`);
 }
 
-// sha1(relative path) truncated to 12 hex — same id scheme as the HomeFlix
+// sha1(relative path) truncated to 12 hex — same id scheme as the RomeFlix
 // scanner, so the fixture library is realistic.
 function libraryId(relPath) {
   return crypto.createHash('sha1').update(relPath).digest('hex').slice(0, 12);
 }
 
-// Pick sample files that exist and build a HomeFlix-shaped library.json.
+// Pick sample files that exist and build a RomeFlix-shaped library.json.
 function buildTestLibrary() {
   const candidates = [
     {
@@ -126,11 +126,11 @@ function startTracker() {
 
 function baseEnv(announce) {
   return {
-    HOMEFLIX_MESH_HOST: '127.0.0.1',
-    HOMEFLIX_MESH_TRACKERS: announce,
-    HOMEFLIX_MESH_TORRENT_DHT: 'false',
-    HOMEFLIX_MESH_DHT_ENABLED: 'false',
-    HOMEFLIX_MESH_IDLE_TIMEOUT: '60000'
+    ROMEFLIX_MESH_HOST: '127.0.0.1',
+    ROMEFLIX_MESH_TRACKERS: announce,
+    ROMEFLIX_MESH_TORRENT_DHT: 'false',
+    ROMEFLIX_MESH_DHT_ENABLED: 'false',
+    ROMEFLIX_MESH_IDLE_TIMEOUT: '60000'
   };
 }
 
@@ -155,7 +155,7 @@ async function main() {
   const shareItem = library.items[shareItemId];
   const expectedMagic = MAGIC[shareItem.container] || null;
 
-  const workRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'homeflix-mesh-e2e-'));
+  const workRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'romeflix-mesh-e2e-'));
   const dataA = path.join(workRoot, 'A');
   const dataB = path.join(workRoot, 'B');
   const libAPath = path.join(dataA, 'library.json');
@@ -170,16 +170,16 @@ async function main() {
   const portB = await getFreePort();
 
   const envA = Object.assign(baseEnv(tracker.announce), {
-    HOMEFLIX_MESH_PORT: String(portA),
-    HOMEFLIX_MESH_DATA: dataA,
-    HOMEFLIX_MESH_LIBRARY: libAPath,
-    HOMEFLIX_MESH_CACHE: path.join(dataA, 'cache')
+    ROMEFLIX_MESH_PORT: String(portA),
+    ROMEFLIX_MESH_DATA: dataA,
+    ROMEFLIX_MESH_LIBRARY: libAPath,
+    ROMEFLIX_MESH_CACHE: path.join(dataA, 'cache')
   });
   const envB = Object.assign(baseEnv(tracker.announce), {
-    HOMEFLIX_MESH_PORT: String(portB),
-    HOMEFLIX_MESH_DATA: dataB,
-    HOMEFLIX_MESH_LIBRARY: libBPath,
-    HOMEFLIX_MESH_CACHE: path.join(dataB, 'cache')
+    ROMEFLIX_MESH_PORT: String(portB),
+    ROMEFLIX_MESH_DATA: dataB,
+    ROMEFLIX_MESH_LIBRARY: libBPath,
+    ROMEFLIX_MESH_CACHE: path.join(dataB, 'cache')
   });
 
   let nodeA = null;
@@ -205,8 +205,8 @@ async function main() {
     const identityRes = await request(portA, 'GET', '/api/identity');
     assert.strictEqual(identityRes.status, 200, 'GET /api/identity de A falló');
     const identityA = json(identityRes);
-    assert(identityA && typeof identityA.inviteCode === 'string' && identityA.inviteCode.startsWith('HFX1-'), 'A no produjo un código de invitación válido');
-    assert(identityA.link && identityA.link.startsWith('homeflix-mesh://'), 'A no produjo un enlace homeflix-mesh://');
+    assert(identityA && typeof identityA.inviteCode === 'string' && identityA.inviteCode.startsWith('RFX1-'), 'A no produjo un código de invitación válido');
+    assert(identityA.link && identityA.link.startsWith('romeflix-mesh://'), 'A no produjo un enlace romeflix-mesh://');
     log('A identidad', `código ${identityA.inviteCode.slice(0, 22)}… (${identityA.inviteCode.length} chars)`);
 
     // --- 2. B adds A by invite code (resolves + verifies signature) ----------
@@ -244,7 +244,7 @@ async function main() {
       headers: { Range: `bytes=0-${rangeEnd}` }
     });
     assert(streamRes.status === 206 || streamRes.status === 200, `El stream esperaba 206/200, obtuvo ${streamRes.status}: ${streamRes.body.slice(0, 200)}`);
-    assert.strictEqual(streamRes.headers['x-homeflix-mode'], 'mesh', 'Falta el header X-HomeFlix-Mode: mesh');
+    assert.strictEqual(streamRes.headers['x-romeflix-mode'], 'mesh', 'Falta el header X-RomeFlix-Mode: mesh');
     assert(streamRes.body.length > 0, 'El cuerpo del stream está vacío');
     if (streamRes.status === 206) {
       assert(/^bytes 0-\d+\/\d+$/.test(streamRes.headers['content-range'] || ''), `Content-Range inválido: ${streamRes.headers['content-range']}`);

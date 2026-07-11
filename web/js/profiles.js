@@ -135,7 +135,7 @@ export async function render(root) {
 
   function draw(showForm = false) {
     view.innerHTML = '';
-    view.append(el('p', { class: 'profiles-logo', text: 'HOMEFLIX' }));
+    view.append(el('p', { class: 'profiles-logo', text: 'ROMEFLIX' }));
     view.append(el('h1', { class: 'profiles-title', text: '¿Quién está viendo?' }));
 
     const grid = el('div', { class: `profiles-grid${managing ? ' managing' : ''}` });

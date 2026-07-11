@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
-# HomeFlix OS image builder.
+# RomeFlix OS image builder.
 #
 # Takes the official Raspberry Pi OS Lite (arm64, Bookworm) image, grows the
-# root partition, installs HomeFlix plus all its runtime dependencies inside
+# root partition, installs RomeFlix plus all its runtime dependencies inside
 # an (emulated) arm64 chroot and produces a ready-to-flash, compressed image:
 #
-#   OUT/homeflix-<version>.img.xz  (+ .sha256)
+#   OUT/romeflix-<version>.img.xz  (+ .sha256)
 #
 # Usage:  sudo ./build.sh
 # See BUILD.md for host requirements and configuration details.
@@ -15,11 +15,11 @@ set -euo pipefail
 
 # ---------------------------------------------------------------------------
 # Configuration — every variable can be overridden from the environment,
-# e.g.:  sudo RPI_OS_URL=... RPI_OS_SHA256=... HOMEFLIX_VERSION=1.1.0 ./build.sh
+# e.g.:  sudo RPI_OS_URL=... RPI_OS_SHA256=... ROMEFLIX_VERSION=1.1.0 ./build.sh
 # ---------------------------------------------------------------------------
 RPI_OS_URL="${RPI_OS_URL:-https://downloads.raspberrypi.com/raspios_lite_arm64/images/raspios_lite_arm64-2025-05-13/2025-05-13-raspios-bookworm-arm64-lite.img.xz}"
 RPI_OS_SHA256="${RPI_OS_SHA256:-62d025b9bc7ca0e1facfec74ae56ac13978b6745c58177f081d39fbb8041ed45}"
-HOMEFLIX_VERSION="${HOMEFLIX_VERSION:-1.0.0}"
+ROMEFLIX_VERSION="${ROMEFLIX_VERSION:-1.0.0}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -31,8 +31,8 @@ OUT="${OUT:-${SCRIPT_DIR}/out}"
 
 # Default headless credentials (documented in BUILD.md; MUST be changed by
 # the user after the first login).
-DEFAULT_USER="homeflix"
-DEFAULT_PASSWORD="homeflix"
+DEFAULT_USER="romeflix"
+DEFAULT_PASSWORD="romeflix"
 
 # Extra space appended to the base image so the chroot install fits.
 IMG_GROW="+2G"
@@ -91,22 +91,22 @@ check_prereqs() {
     fi
 
     # The repository must be complete: this builder consumes the other
-    # HomeFlix components (server, portal, web, system).
+    # RomeFlix components (server, portal, web, system).
     local required=(
         server/package.json
         portal/package.json
         share/package.json
         web/index.html
-        system/systemd/homeflix.service
-        system/systemd/homeflix-mesh.service
-        system/systemd/homeflix-portal.service
-        system/systemd/homeflix-mode.service
-        system/systemd/homeflix-watchdog.service
-        system/systemd/homeflix-watchdog.timer
-        system/systemd/homeflix-usbmount@.service
-        system/udev/99-homeflix-usb.rules
-        system/networkmanager/homeflix-captive.conf
-        system/avahi/homeflix.service
+        system/systemd/romeflix.service
+        system/systemd/romeflix-mesh.service
+        system/systemd/romeflix-portal.service
+        system/systemd/romeflix-mode.service
+        system/systemd/romeflix-watchdog.service
+        system/systemd/romeflix-watchdog.timer
+        system/systemd/romeflix-usbmount@.service
+        system/udev/99-romeflix-usb.rules
+        system/networkmanager/romeflix-captive.conf
+        system/avahi/romeflix.service
         system/config/config.json
     )
     local missing_files=() path
@@ -114,7 +114,7 @@ check_prereqs() {
         [[ -f "${REPO_DIR}/${path}" ]] || missing_files+=("${path}")
     done
     if [[ ${#missing_files[@]} -gt 0 ]]; then
-        die "Faltan archivos del repositorio HomeFlix necesarios para construir la imagen:
+        die "Faltan archivos del repositorio RomeFlix necesarios para construir la imagen:
   ${missing_files[*]}
   Asegúrate de ejecutar el script desde una copia completa del repositorio."
     fi
@@ -199,7 +199,7 @@ download_base_image() {
         log "Suma SHA256 verificada correctamente."
     fi
 
-    IMG="${WORK_DIR}/homeflix.img"
+    IMG="${WORK_DIR}/romeflix.img"
     log "Descomprimiendo imagen base en ${IMG} (esto puede tardar unos minutos)..."
     rm -f "${IMG}"
     xz -dc "${cache}" > "${IMG}"
@@ -210,7 +210,7 @@ download_base_image() {
 # Step 2 — grow the image and its root partition/filesystem
 # ---------------------------------------------------------------------------
 grow_image() {
-    log "Ampliando la imagen en ${IMG_GROW} para la instalación de HomeFlix..."
+    log "Ampliando la imagen en ${IMG_GROW} para la instalación de RomeFlix..."
     truncate -s "${IMG_GROW}" "${IMG}"
     parted -s "${IMG}" resizepart 2 100%
 
@@ -266,7 +266,7 @@ prepare_chroot() {
 
     # Networking inside the chroot: use the host resolver, keep the original.
     if [[ -e "${ROOTFS}/etc/resolv.conf" || -L "${ROOTFS}/etc/resolv.conf" ]]; then
-        mv "${ROOTFS}/etc/resolv.conf" "${ROOTFS}/etc/resolv.conf.homeflix-build"
+        mv "${ROOTFS}/etc/resolv.conf" "${ROOTFS}/etc/resolv.conf.romeflix-build"
     fi
     cp --dereference /etc/resolv.conf "${ROOTFS}/etc/resolv.conf"
 
@@ -279,7 +279,7 @@ EOF
 }
 
 # ---------------------------------------------------------------------------
-# Step 4 — copy the HomeFlix repository and the system/ integration files
+# Step 4 — copy the RomeFlix repository and the system/ integration files
 # ---------------------------------------------------------------------------
 install_file() {
     # install_file <repo-relative-src> <rootfs-absolute-dst> [mode]
@@ -289,8 +289,8 @@ install_file() {
     log "  instalado: $1 -> $2"
 }
 
-copy_homeflix() {
-    log "Copiando el repositorio HomeFlix a /opt/homeflix..."
+copy_romeflix() {
+    log "Copiando el repositorio RomeFlix a /opt/romeflix..."
     local rsync_excludes=(
         --exclude '.git'
         --exclude '.claude'
@@ -309,29 +309,29 @@ copy_homeflix() {
             "${REPO_DIR}"/*) rsync_excludes+=(--exclude "/${d#"${REPO_DIR}"/}") ;;
         esac
     done
-    mkdir -p "${ROOTFS}/opt/homeflix"
-    rsync -a "${rsync_excludes[@]}" "${REPO_DIR}/" "${ROOTFS}/opt/homeflix/"
+    mkdir -p "${ROOTFS}/opt/romeflix"
+    rsync -a "${rsync_excludes[@]}" "${REPO_DIR}/" "${ROOTFS}/opt/romeflix/"
 
-    if [[ -d "${ROOTFS}/opt/homeflix/system/bin" ]]; then
-        find "${ROOTFS}/opt/homeflix/system/bin" -maxdepth 1 -name '*.sh' -type f \
+    if [[ -d "${ROOTFS}/opt/romeflix/system/bin" ]]; then
+        find "${ROOTFS}/opt/romeflix/system/bin" -maxdepth 1 -name '*.sh' -type f \
             -exec chmod 0755 {} +
     fi
-    if [[ -f "${ROOTFS}/opt/homeflix/install.sh" ]]; then
-        chmod 0755 "${ROOTFS}/opt/homeflix/install.sh"
+    if [[ -f "${ROOTFS}/opt/romeflix/install.sh" ]]; then
+        chmod 0755 "${ROOTFS}/opt/romeflix/install.sh"
     fi
 
     log "Instalando archivos de integración del sistema..."
     local unit
-    for unit in homeflix.service homeflix-mesh.service homeflix-portal.service homeflix-mode.service \
-                homeflix-watchdog.service homeflix-watchdog.timer homeflix-usbmount@.service; do
+    for unit in romeflix.service romeflix-mesh.service romeflix-portal.service romeflix-mode.service \
+                romeflix-watchdog.service romeflix-watchdog.timer romeflix-usbmount@.service; do
         install_file "system/systemd/${unit}" "/etc/systemd/system/${unit}"
     done
-    install_file "system/udev/99-homeflix-usb.rules"          "/etc/udev/rules.d/99-homeflix-usb.rules"
-    install_file "system/networkmanager/homeflix-captive.conf" "/etc/NetworkManager/dnsmasq-shared.d/homeflix-captive.conf"
-    install_file "system/avahi/homeflix.service"               "/etc/avahi/services/homeflix.service"
-    install_file "system/config/config.json"                   "/etc/homeflix/config.json"
+    install_file "system/udev/99-romeflix-usb.rules"          "/etc/udev/rules.d/99-romeflix-usb.rules"
+    install_file "system/networkmanager/romeflix-captive.conf" "/etc/NetworkManager/dnsmasq-shared.d/romeflix-captive.conf"
+    install_file "system/avahi/romeflix.service"               "/etc/avahi/services/romeflix.service"
+    install_file "system/config/config.json"                   "/etc/romeflix/config.json"
 
-    mkdir -p "${ROOTFS}/var/lib/homeflix/mesh" "${ROOTFS}/media/homeflix"
+    mkdir -p "${ROOTFS}/var/lib/romeflix/mesh" "${ROOTFS}/media/romeflix"
 }
 
 # ---------------------------------------------------------------------------
@@ -345,7 +345,7 @@ run_chroot_setup() {
     log "Preparando script de instalación para el chroot..."
     # Quoted heredoc: nothing is expanded by the host shell. The password hash
     # is passed as an argument to avoid mangling the $6$...$... crypt format.
-    cat > "${ROOTFS}/tmp/homeflix-chroot-setup.sh" <<'CHROOT_EOF'
+    cat > "${ROOTFS}/tmp/romeflix-chroot-setup.sh" <<'CHROOT_EOF'
 #!/bin/bash
 # Runs INSIDE the arm64 chroot. Argument 1: crypt(3) hash for the default user.
 set -euo pipefail
@@ -361,48 +361,48 @@ echo "[chroot] Instalando dependencias (nodejs, npm, ffmpeg, dnsmasq-base, avahi
 apt-get install -y --no-install-recommends \
     nodejs npm ffmpeg dnsmasq-base avahi-daemon exfatprogs ntfs-3g
 
-echo "[chroot] Configurando el usuario 'homeflix' (uid 1000, grupos video,render)..."
+echo "[chroot] Configurando el usuario 'romeflix' (uid 1000, grupos video,render)..."
 getent group video  >/dev/null || groupadd --system video
 getent group render >/dev/null || groupadd --system render
 
 # On first boot, userconf-pi renames the image's first user (uid 1000) to the
 # name found in /boot/firmware/userconf.txt. Pre-creating a *different*
-# account called 'homeflix' would make that rename fail (usermod -l refuses
+# account called 'romeflix' would make that rename fail (usermod -l refuses
 # names already in use) and break the headless first boot. Instead, rename
-# the stock first user to 'homeflix' right here: userconf-pi then takes its
+# the stock first user to 'romeflix' right here: userconf-pi then takes its
 # "same name" branch and only (re)applies the password.
 first_user="$(getent passwd 1000 | cut -d: -f1 || true)"
-if id -u homeflix >/dev/null 2>&1; then
-    echo "[chroot] El usuario 'homeflix' ya existe."
+if id -u romeflix >/dev/null 2>&1; then
+    echo "[chroot] El usuario 'romeflix' ya existe."
 elif [[ -n "${first_user}" ]]; then
-    usermod -l homeflix "${first_user}"
+    usermod -l romeflix "${first_user}"
     if getent group "${first_user}" >/dev/null; then
-        groupmod -n homeflix "${first_user}"
+        groupmod -n romeflix "${first_user}"
     fi
-    usermod -m -d /home/homeflix homeflix
+    usermod -m -d /home/romeflix romeflix
     # Fix first-boot helpers that still reference the old user name
     # (same replacements userconf-pi performs when it renames the user).
     if [[ -f /etc/sudoers.d/010_pi-nopasswd ]]; then
-        sed -i "s/^${first_user} /homeflix /" /etc/sudoers.d/010_pi-nopasswd
+        sed -i "s/^${first_user} /romeflix /" /etc/sudoers.d/010_pi-nopasswd
     fi
     if [[ -f /etc/systemd/system/getty@tty1.service.d/autologin.conf ]]; then
-        sed -i "s|--autologin [^ ]*|--autologin homeflix|" \
+        sed -i "s|--autologin [^ ]*|--autologin romeflix|" \
             /etc/systemd/system/getty@tty1.service.d/autologin.conf
     fi
 else
-    useradd --uid 1000 --user-group --create-home --shell /bin/bash homeflix
+    useradd --uid 1000 --user-group --create-home --shell /bin/bash romeflix
 fi
 # video/render give access to the hardware encoder (/dev/video*, /dev/dri).
-usermod -aG video,render homeflix
+usermod -aG video,render romeflix
 # Administrative access over SSH for the default user.
-getent group sudo >/dev/null && usermod -aG sudo homeflix
-echo "homeflix:${PASSWORD_HASH}" | chpasswd -e
+getent group sudo >/dev/null && usermod -aG sudo romeflix
+echo "romeflix:${PASSWORD_HASH}" | chpasswd -e
 
-chown -R homeflix:homeflix /var/lib/homeflix
+chown -R romeflix:romeflix /var/lib/romeflix
 
 echo "[chroot] Instalando dependencias Node del servidor, el portal y la malla..."
 for pkg in server portal share; do
-    cd "/opt/homeflix/${pkg}"
+    cd "/opt/romeflix/${pkg}"
     if [[ -f package-lock.json ]]; then
         npm ci --omit=dev --no-audit --no-fund
     else
@@ -413,14 +413,14 @@ done
 cd /
 
 echo "[chroot] Activando servicios de arranque..."
-systemctl enable homeflix-mode.service homeflix-mesh.service homeflix-watchdog.timer avahi-daemon ssh
+systemctl enable romeflix-mode.service romeflix-mesh.service romeflix-watchdog.timer avahi-daemon ssh
 
-echo "[chroot] Configurando hostname 'homeflix'..."
-echo homeflix > /etc/hostname
+echo "[chroot] Configurando hostname 'romeflix'..."
+echo romeflix > /etc/hostname
 if grep -qE '^127\.0\.1\.1[[:space:]]' /etc/hosts; then
-    sed -i 's/^127\.0\.1\.1[[:space:]].*/127.0.1.1\thomeflix/' /etc/hosts
+    sed -i 's/^127\.0\.1\.1[[:space:]].*/127.0.1.1\tromeflix/' /etc/hosts
 else
-    printf '127.0.1.1\thomeflix\n' >> /etc/hosts
+    printf '127.0.1.1\tromeflix\n' >> /etc/hosts
 fi
 
 echo "[chroot] Limpiando cachés de apt y npm..."
@@ -431,18 +431,18 @@ rm -rf /root/.npm
 
 echo "[chroot] Instalación dentro del chroot completada."
 CHROOT_EOF
-    chmod 0755 "${ROOTFS}/tmp/homeflix-chroot-setup.sh"
+    chmod 0755 "${ROOTFS}/tmp/romeflix-chroot-setup.sh"
 
     log "Ejecutando instalación dentro del chroot arm64 (apt + npm; puede tardar bastante)..."
-    chroot "${ROOTFS}" /bin/bash /tmp/homeflix-chroot-setup.sh "${password_hash}" \
+    chroot "${ROOTFS}" /bin/bash /tmp/romeflix-chroot-setup.sh "${password_hash}" \
         || die "La instalación dentro del chroot falló. Revisa los mensajes anteriores."
-    rm -f "${ROOTFS}/tmp/homeflix-chroot-setup.sh"
+    rm -f "${ROOTFS}/tmp/romeflix-chroot-setup.sh"
 
     # Headless first boot: Raspberry Pi OS reads userconf.txt from the boot
     # partition and applies <user>:<crypted-password>. Because the uid-1000
-    # user inside the image is already called 'homeflix' (see chroot setup),
+    # user inside the image is already called 'romeflix' (see chroot setup),
     # userconf-pi skips the rename and only applies the password, so the
-    # first boot stays clean and headless. The default password is 'homeflix'
+    # first boot stays clean and headless. The default password is 'romeflix'
     # and must be changed after the first login (see BUILD.md).
     log "Escribiendo userconf.txt en la partición de arranque (usuario por defecto '${DEFAULT_USER}')..."
     printf '%s:%s\n' "${DEFAULT_USER}" "${password_hash}" > "${ROOTFS}/boot/firmware/userconf.txt"
@@ -462,8 +462,8 @@ finalize_rootfs() {
 
     # Restore the resolv.conf shipped by the base image.
     rm -f "${ROOTFS}/etc/resolv.conf"
-    if [[ -e "${ROOTFS}/etc/resolv.conf.homeflix-build" || -L "${ROOTFS}/etc/resolv.conf.homeflix-build" ]]; then
-        mv "${ROOTFS}/etc/resolv.conf.homeflix-build" "${ROOTFS}/etc/resolv.conf"
+    if [[ -e "${ROOTFS}/etc/resolv.conf.romeflix-build" || -L "${ROOTFS}/etc/resolv.conf.romeflix-build" ]]; then
+        mv "${ROOTFS}/etc/resolv.conf.romeflix-build" "${ROOTFS}/etc/resolv.conf"
     fi
 
     # Empty logs and temp files; reset machine-id so each flash is unique.
@@ -487,7 +487,7 @@ package_image() {
     log "Desmontando la imagen..."
     unmount_all
 
-    local out_img="${OUT}/homeflix-${HOMEFLIX_VERSION}.img.xz"
+    local out_img="${OUT}/romeflix-${ROMEFLIX_VERSION}.img.xz"
     log "Comprimiendo con xz (todos los núcleos, nivel 6); esto puede tardar varios minutos..."
     xz -T0 -6 -c "${IMG}" > "${out_img}"
 
@@ -511,7 +511,7 @@ package_image() {
 # Main
 # ---------------------------------------------------------------------------
 main() {
-    log "HomeFlix — constructor de imagen OS (versión ${HOMEFLIX_VERSION})"
+    log "RomeFlix — constructor de imagen OS (versión ${ROMEFLIX_VERSION})"
     log "Repositorio: ${REPO_DIR}"
     log "Directorio de trabajo: ${WORK_DIR}"
     log "Directorio de salida:  ${OUT}"
@@ -520,7 +520,7 @@ main() {
     download_base_image
     grow_image
     prepare_chroot
-    copy_homeflix
+    copy_romeflix
     run_chroot_setup
     finalize_rootfs
     package_image

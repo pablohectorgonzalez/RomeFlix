@@ -48,7 +48,7 @@ export async function render(root) {
       list.append(el('div', { class: 'kv' }, el('dt', { text: label }), dd));
     };
 
-    kv('Nombre', s.name || 'HomeFlix');
+    kv('Nombre', s.name || 'RomeFlix');
     kv('Versión', s.version || '—');
     kv('Estado', s.scanning
       ? el('span', { class: 'badge busy', text: 'Escaneando…' })

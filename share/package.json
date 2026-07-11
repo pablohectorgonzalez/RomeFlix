@@ -1,7 +1,7 @@
 {
-  "name": "homeflix-mesh",
+  "name": "romeflix-mesh",
   "version": "1.0.0",
-  "description": "HomeFlix Mesh — streaming P2P descentralizado para compartir tu biblioteca entre nodos de confianza",
+  "description": "RomeFlix Mesh — streaming P2P descentralizado para compartir tu biblioteca entre nodos de confianza",
   "private": true,
   "main": "src/index.js",
   "scripts": {

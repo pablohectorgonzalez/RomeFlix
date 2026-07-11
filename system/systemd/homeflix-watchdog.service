@@ -1,8 +1,0 @@
-# HomeFlix - connectivity watchdog, triggered by homeflix-watchdog.timer.
-[Unit]
-Description=HomeFlix - Watchdog de conectividad
-After=NetworkManager.service
-
-[Service]
-Type=oneshot
-ExecStart=/opt/homeflix/system/bin/homeflix-watchdog.sh

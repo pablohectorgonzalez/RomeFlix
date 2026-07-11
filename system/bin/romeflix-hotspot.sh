@@ -1,20 +1,20 @@
 #!/bin/bash
-# homeflix-hotspot.sh - Bring the HomeFlix setup hotspot up or down.
+# romeflix-hotspot.sh - Bring the RomeFlix setup hotspot up or down.
 #
-# Usage: homeflix-hotspot.sh up|down
+# Usage: romeflix-hotspot.sh up|down
 #
 # Creates (once) and activates a NetworkManager AP-mode connection:
-#   SSID "HomeFlix-Setup", open (no key), band bg channel 6, ipv4.method
+#   SSID "RomeFlix-Setup", open (no key), band bg channel 6, ipv4.method
 #   shared (NetworkManager provides 10.42.0.1/24 + DHCP/DNS via dnsmasq;
 #   the captive DNS lives in /etc/NetworkManager/dnsmasq-shared.d/).
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
-CON_NAME="homeflix-hotspot"
-SSID="HomeFlix-Setup"
-WIFI_IF="${HOMEFLIX_WIFI_IF:-wlan0}"
+CON_NAME="romeflix-hotspot"
+SSID="RomeFlix-Setup"
+WIFI_IF="${ROMEFLIX_WIFI_IF:-wlan0}"
 
-log() { echo "homeflix-hotspot: $*"; }
+log() { echo "romeflix-hotspot: $*"; }
 
 usage() {
     echo "Uso: $(basename "$0") up|down" >&2

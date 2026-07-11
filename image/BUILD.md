@@ -1,16 +1,16 @@
-# HomeFlix — Construcción de la imagen OS
+# RomeFlix — Construcción de la imagen OS
 
-`build.sh` genera una imagen lista para flashear (`homeflix-<versión>.img.xz`) a partir de la
-imagen oficial de **Raspberry Pi OS Lite arm64 (Bookworm)**, con HomeFlix y todas sus
+`build.sh` genera una imagen lista para flashear (`romeflix-<versión>.img.xz`) a partir de la
+imagen oficial de **Raspberry Pi OS Lite arm64 (Bookworm)**, con RomeFlix y todas sus
 dependencias preinstaladas. Al arrancar la Raspberry Pi por primera vez, si no hay red
-configurada, levanta el hotspot **HomeFlix-Setup** con portal cautivo para elegir la red WiFi.
+configurada, levanta el hotspot **RomeFlix-Setup** con portal cautivo para elegir la red WiFi.
 
 ## Requisitos del host
 
 - Linux **x86_64** o **arm64** con acceso root (`sudo`).
 - Conexión a internet (descarga de la imagen base y de paquetes apt/npm).
 - Unos **8 GiB libres** en el directorio de trabajo.
-- Una copia **completa** del repositorio HomeFlix (el script instala `server/`, `portal/`,
+- Una copia **completa** del repositorio RomeFlix (el script instala `server/`, `portal/`,
   `web/` y `system/` dentro de la imagen).
 
 ### Paquetes en Debian / Ubuntu
@@ -46,8 +46,8 @@ sudo ./build.sh
 
 El resultado queda en `image/out/`:
 
-- `homeflix-<versión>.img.xz` — imagen comprimida lista para flashear
-- `homeflix-<versión>.img.xz.sha256` — suma de verificación
+- `romeflix-<versión>.img.xz` — imagen comprimida lista para flashear
+- `romeflix-<versión>.img.xz.sha256` — suma de verificación
 
 La descarga de la imagen base se cachea en `image/work/`; las siguientes ejecuciones
 reutilizan la caché si la suma SHA256 coincide.
@@ -58,14 +58,14 @@ reutilizan la caché si la suma SHA256 coincide.
 |---|---|---|
 | `RPI_OS_URL` | release oficial 2025-05-13 (Bookworm Lite arm64) | URL de la imagen base `.img.xz` |
 | `RPI_OS_SHA256` | suma de la release por defecto | SHA256 esperada de la imagen base (cámbiala junto con la URL) |
-| `HOMEFLIX_VERSION` | `1.0.0` | Versión que aparece en el nombre del archivo generado |
+| `ROMEFLIX_VERSION` | `1.0.0` | Versión que aparece en el nombre del archivo generado |
 | `WORK_DIR` | `image/work` | Directorio de trabajo (descargas, imagen sin comprimir, punto de montaje) |
 | `OUT` | `image/out` | Directorio de salida |
 
 Ejemplo:
 
 ```bash
-sudo HOMEFLIX_VERSION=1.1.0 WORK_DIR=/mnt/scratch/work OUT=/mnt/scratch/out ./build.sh
+sudo ROMEFLIX_VERSION=1.1.0 WORK_DIR=/mnt/scratch/work OUT=/mnt/scratch/out ./build.sh
 ```
 
 ## Flashear la imagen
@@ -73,7 +73,7 @@ sudo HOMEFLIX_VERSION=1.1.0 WORK_DIR=/mnt/scratch/work OUT=/mnt/scratch/out ./bu
 ### Con Raspberry Pi Imager (recomendado)
 
 1. Abre Raspberry Pi Imager y en «Sistema operativo» elige **«Usar imagen personalizada»**.
-2. Selecciona el archivo `homeflix-<versión>.img.xz` (no hace falta descomprimirlo).
+2. Selecciona el archivo `romeflix-<versión>.img.xz` (no hace falta descomprimirlo).
 3. Elige la tarjeta SD y escribe la imagen.
 4. **Importante:** si Imager ofrece «aplicar ajustes de personalización del SO», responde
    **NO**. La imagen ya trae usuario, hostname y servicios configurados; la personalización
@@ -82,7 +82,7 @@ sudo HOMEFLIX_VERSION=1.1.0 WORK_DIR=/mnt/scratch/work OUT=/mnt/scratch/out ./bu
 ### Con `dd`
 
 ```bash
-xz -dc homeflix-<versión>.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
+xz -dc romeflix-<versión>.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 Sustituye `/dev/sdX` por el dispositivo de tu tarjeta SD (compruébalo con `lsblk`;
@@ -91,7 +91,7 @@ un dispositivo equivocado destruirá sus datos).
 Verifica la descarga/copia con:
 
 ```bash
-sha256sum -c homeflix-<versión>.img.xz.sha256
+sha256sum -c romeflix-<versión>.img.xz.sha256
 ```
 
 ## Primer arranque
@@ -100,42 +100,42 @@ sha256sum -c homeflix-<versión>.img.xz.sha256
    vídeos y enciéndela. El primer arranque tarda 1–2 minutos extra: Raspberry Pi OS expande
    automáticamente el sistema de archivos a toda la tarjeta.
 2. **Si conectaste cable ethernet** (o preconfiguraste el WiFi, ver abajo): la Pi arranca
-   directamente en modo normal. Abre `http://homeflix.local` desde cualquier dispositivo de
+   directamente en modo normal. Abre `http://romeflix.local` desde cualquier dispositivo de
    la red.
-3. **Si no hay red configurada**: la Pi crea el hotspot WiFi abierto **`HomeFlix-Setup`**.
+3. **Si no hay red configurada**: la Pi crea el hotspot WiFi abierto **`RomeFlix-Setup`**.
    Conéctate a él desde el móvil o el portátil; el portal de configuración se abre solo
    (portal cautivo). Si no se abre, visita `http://10.42.0.1/`. Elige tu red WiFi, introduce
    la contraseña y espera: la Pi se conecta a tu red y a partir de ahí estará disponible en
-   `http://homeflix.local`.
+   `http://romeflix.local`.
 
 ## Preconfiguración headless (opcional)
 
 Para que la Pi se conecte a tu WiFi directamente en el primer arranque, sin pasar por el
 hotspot: tras flashear, monta la partición **boot** de la tarjeta (la que ve cualquier
-sistema operativo, etiquetada `bootfs`) y crea el archivo `homeflix-setup.txt`
-(en la Pi será `/boot/firmware/homeflix-setup.txt`) con líneas `CLAVE=VALOR`:
+sistema operativo, etiquetada `bootfs`) y crea el archivo `romeflix-setup.txt`
+(en la Pi será `/boot/firmware/romeflix-setup.txt`) con líneas `CLAVE=VALOR`:
 
 ```
 WIFI_SSID=MiRedWifi
 WIFI_PASSWORD=mi-contraseña
-HOSTNAME=homeflix
+HOSTNAME=romeflix
 ```
 
 - `WIFI_SSID` y `WIFI_PASSWORD`: red WiFi a la que conectarse.
-- `HOSTNAME` (opcional): nombre del equipo; por defecto `homeflix` (→ `homeflix.local`).
+- `HOSTNAME` (opcional): nombre del equipo; por defecto `romeflix` (→ `romeflix.local`).
 
-En el primer arranque el archivo se aplica y se renombra a `homeflix-setup.txt.applied`
+En el primer arranque el archivo se aplica y se renombra a `romeflix-setup.txt.applied`
 (para no reaplicarlo y no dejar la contraseña a la vista).
 
 ## Acceso SSH y credenciales por defecto
 
 El servicio SSH viene activado. Credenciales por defecto:
 
-- **Usuario:** `homeflix`
-- **Contraseña:** `homeflix`
+- **Usuario:** `romeflix`
+- **Contraseña:** `romeflix`
 
 ```bash
-ssh homeflix@homeflix.local
+ssh romeflix@romeflix.local
 ```
 
 **Cambia la contraseña inmediatamente** tras el primer inicio de sesión:
@@ -144,7 +144,7 @@ ssh homeflix@homeflix.local
 passwd
 ```
 
-El usuario `homeflix` pertenece al grupo `sudo`, así que puede administrar el sistema.
+El usuario `romeflix` pertenece al grupo `sudo`, así que puede administrar el sistema.
 
 ### Cambiar la contraseña antes del primer arranque
 
@@ -164,23 +164,23 @@ openssl passwd -6 'mi-contraseña-segura'
 ```
 
 y sustituye el hash en el `userconf.txt` de la tarjeta ya flasheada, manteniendo el
-usuario `homeflix`. El archivo `userconf.txt.example` de este directorio es un ejemplo
+usuario `romeflix`. El archivo `userconf.txt.example` de este directorio es un ejemplo
 válido tal cual (una sola línea, sin comentarios) con el hash de la contraseña por
-defecto `homeflix`, generado con `openssl passwd -6 homeflix`.
+defecto `romeflix`, generado con `openssl passwd -6 romeflix`.
 
 ## Notas
 
 - El script no toca `cmdline.txt`: el auto-redimensionado del primer arranque de
   Raspberry Pi OS sigue funcionando tal cual.
-- En la imagen, `homeflix` es el usuario de inicio de sesión (uid 1000, grupos `video`,
-  `render` y `sudo`) y a la vez el usuario que ejecuta los servicios de HomeFlix. Es una
-  desviación deliberada respecto a `install.sh`, que crea `homeflix` como usuario de
+- En la imagen, `romeflix` es el usuario de inicio de sesión (uid 1000, grupos `video`,
+  `render` y `sudo`) y a la vez el usuario que ejecuta los servicios de RomeFlix. Es una
+  desviación deliberada respecto a `install.sh`, que crea `romeflix` como usuario de
   sistema sin login: el mecanismo `userconf.txt` del arranque headless exige que la
-  cuenta por defecto se llame `homeflix` y pueda iniciar sesión, y renombra el primer
+  cuenta por defecto se llame `romeflix` y pueda iniciar sesión, y renombra el primer
   usuario (uid 1000) de la imagen a ese nombre. `build.sh` ya deja ese usuario renombrado
-  a `homeflix` dentro de la imagen, de modo que el primer arranque solo aplica la
+  a `romeflix` dentro de la imagen, de modo que el primer arranque solo aplica la
   contraseña.
 - La limpieza (desmontajes y dispositivos loop) está garantizada incluso si la
   construcción falla a mitad.
-- Para instalar HomeFlix sobre un Raspberry Pi OS ya existente sin reflashear, usa
+- Para instalar RomeFlix sobre un Raspberry Pi OS ya existente sin reflashear, usa
   `install.sh` en la raíz del repositorio.

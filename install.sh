@@ -1,51 +1,51 @@
 #!/bin/bash
-# install.sh - HomeFlix installer for an existing Raspberry Pi OS system.
+# install.sh - RomeFlix installer for an existing Raspberry Pi OS system.
 #
-# Installs HomeFlix (media server + WiFi setup portal + system integration)
+# Installs RomeFlix (media server + WiFi setup portal + system integration)
 # on Raspberry Pi OS Lite (Bookworm) with NetworkManager. Idempotent: it can
 # be re-run safely to update an existing installation.
 #
 # Usage:
-#   sudo ./install.sh                  instala o actualiza HomeFlix
-#   sudo ./install.sh --set-hostname   además cambia el hostname a "homeflix"
-#   sudo ./install.sh --uninstall      desinstala (conserva /var/lib/homeflix)
+#   sudo ./install.sh                  instala o actualiza RomeFlix
+#   sudo ./install.sh --set-hostname   además cambia el hostname a "romeflix"
+#   sudo ./install.sh --uninstall      desinstala (conserva /var/lib/romeflix)
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export DEBIAN_FRONTEND=noninteractive
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INSTALL_DIR="/opt/homeflix"
-CONFIG_DIR="/etc/homeflix"
-DATA_DIR="/var/lib/homeflix"
-MEDIA_DIR="/media/homeflix"
-SERVICE_USER="homeflix"
+INSTALL_DIR="/opt/romeflix"
+CONFIG_DIR="/etc/romeflix"
+DATA_DIR="/var/lib/romeflix"
+MEDIA_DIR="/media/romeflix"
+SERVICE_USER="romeflix"
 
 APT_PACKAGES=(nodejs npm ffmpeg dnsmasq-base avahi-daemon exfatprogs ntfs-3g rsync)
 SYSTEMD_UNITS=(
-    homeflix.service
-    homeflix-mesh.service
-    homeflix-portal.service
-    homeflix-mode.service
-    homeflix-watchdog.service
-    homeflix-watchdog.timer
-    homeflix-usbmount@.service
+    romeflix.service
+    romeflix-mesh.service
+    romeflix-portal.service
+    romeflix-mode.service
+    romeflix-watchdog.service
+    romeflix-watchdog.timer
+    romeflix-usbmount@.service
 )
 
-info() { echo -e "\033[1;36m[HomeFlix]\033[0m $*"; }
+info() { echo -e "\033[1;36m[RomeFlix]\033[0m $*"; }
 ok()   { echo    "           $*"; }
-err()  { echo -e "\033[1;31m[HomeFlix] ERROR:\033[0m $*" >&2; }
+err()  { echo -e "\033[1;31m[RomeFlix] ERROR:\033[0m $*" >&2; }
 die()  { err "$*"; exit 1; }
 
 usage() {
     cat <<EOF
-Instalador de HomeFlix para Raspberry Pi OS (Bookworm) con NetworkManager.
+Instalador de RomeFlix para Raspberry Pi OS (Bookworm) con NetworkManager.
 
 Uso: sudo ./install.sh [opciones]
 
 Opciones:
-  --set-hostname   Cambia el hostname del equipo a "homeflix"
-                   (necesario para que http://homeflix.local funcione).
-  --uninstall      Desinstala HomeFlix. Conserva los datos de la biblioteca
+  --set-hostname   Cambia el hostname del equipo a "romeflix"
+                   (necesario para que http://romeflix.local funcione).
+  --uninstall      Desinstala RomeFlix. Conserva los datos de la biblioteca
                    en $DATA_DIR y los paquetes apt instalados.
   -h, --help       Muestra esta ayuda.
 EOF
@@ -68,12 +68,12 @@ done
 # Uninstall
 # ----------------------------------------------------------------------------
 do_uninstall() {
-    info "Desinstalando HomeFlix..."
+    info "Desinstalando RomeFlix..."
 
-    systemctl disable --now homeflix.service homeflix-mesh.service homeflix-portal.service \
-        homeflix-mode.service homeflix-watchdog.timer homeflix-watchdog.service \
+    systemctl disable --now romeflix.service romeflix-mesh.service romeflix-portal.service \
+        romeflix-mode.service romeflix-watchdog.timer romeflix-watchdog.service \
         >/dev/null 2>&1 || true
-    systemctl stop 'homeflix-usbmount@*.service' >/dev/null 2>&1 || true
+    systemctl stop 'romeflix-usbmount@*.service' >/dev/null 2>&1 || true
     ok "Servicios detenidos y deshabilitados"
 
     # Unmount any leftover USB mounts.
@@ -88,15 +88,15 @@ do_uninstall() {
     for unit in "${SYSTEMD_UNITS[@]}"; do
         rm -f "/etc/systemd/system/$unit"
     done
-    rm -f /etc/udev/rules.d/99-homeflix-usb.rules
-    rm -f /etc/avahi/services/homeflix.service
-    rm -f /etc/NetworkManager/dnsmasq-shared.d/homeflix-captive.conf
+    rm -f /etc/udev/rules.d/99-romeflix-usb.rules
+    rm -f /etc/avahi/services/romeflix.service
+    rm -f /etc/NetworkManager/dnsmasq-shared.d/romeflix-captive.conf
     systemctl daemon-reload
     udevadm control --reload 2>/dev/null || true
     ok "Unidades systemd, reglas udev y configuraciones eliminadas"
 
     if command -v nmcli >/dev/null 2>&1; then
-        nmcli connection delete homeflix-hotspot >/dev/null 2>&1 || true
+        nmcli connection delete romeflix-hotspot >/dev/null 2>&1 || true
         ok "Conexión del hotspot eliminada"
     fi
 
@@ -110,7 +110,7 @@ do_uninstall() {
     fi
 
     echo
-    info "HomeFlix desinstalado."
+    info "RomeFlix desinstalado."
     ok "Se conservan tus datos en $DATA_DIR (bórralos a mano si no los quieres)."
     ok "Los paquetes apt (nodejs, ffmpeg, ...) no se han desinstalado."
     exit 0
@@ -126,10 +126,10 @@ fi
 info "1/8 - Comprobando el sistema..."
 
 command -v apt-get >/dev/null 2>&1 || \
-    die "No se encontró apt-get. HomeFlix requiere Raspberry Pi OS / Debian."
+    die "No se encontró apt-get. RomeFlix requiere Raspberry Pi OS / Debian."
 
 command -v nmcli >/dev/null 2>&1 || \
-    die "No se encontró NetworkManager (nmcli). HomeFlix requiere Raspberry Pi OS Bookworm con NetworkManager."
+    die "No se encontró NetworkManager (nmcli). RomeFlix requiere Raspberry Pi OS Bookworm con NetworkManager."
 
 if ! systemctl is-active --quiet NetworkManager 2>/dev/null && \
    ! systemctl is-enabled --quiet NetworkManager 2>/dev/null; then
@@ -173,9 +173,9 @@ done
 ok "Grupos de hardware (video, render) asignados"
 
 # ----------------------------------------------------------------------------
-# 4/8 - Copy the application to /opt/homeflix
+# 4/8 - Copy the application to /opt/romeflix
 # ----------------------------------------------------------------------------
-info "4/8 - Copiando HomeFlix a $INSTALL_DIR..."
+info "4/8 - Copiando RomeFlix a $INSTALL_DIR..."
 mkdir -p "$INSTALL_DIR"
 rsync -a --delete \
     --exclude '.git' \
@@ -233,14 +233,14 @@ ok "Directorios de datos preparados ($DATA_DIR, $MEDIA_DIR)"
 for unit in "${SYSTEMD_UNITS[@]}"; do
     install -m 0644 "$INSTALL_DIR/system/systemd/$unit" "/etc/systemd/system/$unit"
 done
-install -m 0644 "$INSTALL_DIR/system/udev/99-homeflix-usb.rules" \
-    /etc/udev/rules.d/99-homeflix-usb.rules
+install -m 0644 "$INSTALL_DIR/system/udev/99-romeflix-usb.rules" \
+    /etc/udev/rules.d/99-romeflix-usb.rules
 mkdir -p /etc/avahi/services
-install -m 0644 "$INSTALL_DIR/system/avahi/homeflix.service" \
-    /etc/avahi/services/homeflix.service
+install -m 0644 "$INSTALL_DIR/system/avahi/romeflix.service" \
+    /etc/avahi/services/romeflix.service
 mkdir -p /etc/NetworkManager/dnsmasq-shared.d
-install -m 0644 "$INSTALL_DIR/system/networkmanager/homeflix-captive.conf" \
-    /etc/NetworkManager/dnsmasq-shared.d/homeflix-captive.conf
+install -m 0644 "$INSTALL_DIR/system/networkmanager/romeflix-captive.conf" \
+    /etc/NetworkManager/dnsmasq-shared.d/romeflix-captive.conf
 ok "Unidades systemd, regla udev, anuncio mDNS y DNS del portal instalados"
 
 # ----------------------------------------------------------------------------
@@ -248,8 +248,8 @@ ok "Unidades systemd, regla udev, anuncio mDNS y DNS del portal instalados"
 # ----------------------------------------------------------------------------
 info "7/8 - Activando servicios..."
 systemctl daemon-reload
-systemctl enable homeflix-mode.service homeflix-watchdog.timer >/dev/null 2>&1
-systemctl enable homeflix-mesh.service >/dev/null 2>&1
+systemctl enable romeflix-mode.service romeflix-watchdog.timer >/dev/null 2>&1
+systemctl enable romeflix-mesh.service >/dev/null 2>&1
 systemctl enable avahi-daemon >/dev/null 2>&1 || true
 udevadm control --reload
 # Replay "add" events for block devices so USB disks that are already plugged
@@ -258,16 +258,16 @@ udevadm control --reload
 udevadm trigger --subsystem-match=block --action=add 2>/dev/null || true
 udevadm settle --timeout=15 2>/dev/null || true
 systemctl start avahi-daemon >/dev/null 2>&1 || true
-systemctl start homeflix-watchdog.timer >/dev/null 2>&1 || true
-# On updates: restart whichever HomeFlix service is currently running so the
+systemctl start romeflix-watchdog.timer >/dev/null 2>&1 || true
+# On updates: restart whichever RomeFlix service is currently running so the
 # freshly copied code takes effect (no-op for inactive services).
-systemctl try-restart homeflix.service homeflix-portal.service >/dev/null 2>&1 || true
+systemctl try-restart romeflix.service romeflix-portal.service >/dev/null 2>&1 || true
 # The mesh companion is a persistent service (independent of normal/setup mode):
 # (re)start it so it comes up on a fresh install and picks up new code on update.
-systemctl restart homeflix-mesh.service >/dev/null 2>&1 || true
+systemctl restart romeflix-mesh.service >/dev/null 2>&1 || true
 # Run the mode dispatcher now: it starts the server (or the setup hotspot
 # if this machine has no network configured).
-systemctl restart homeflix-mode.service || true
+systemctl restart romeflix-mode.service || true
 ok "Servicios habilitados y modo de arranque aplicado"
 
 # ----------------------------------------------------------------------------
@@ -275,16 +275,16 @@ ok "Servicios habilitados y modo de arranque aplicado"
 # ----------------------------------------------------------------------------
 info "8/8 - Nombre del equipo..."
 if [ "$SET_HOSTNAME" = "true" ]; then
-    hostnamectl set-hostname homeflix
+    hostnamectl set-hostname romeflix
     if grep -q '^127\.0\.1\.1' /etc/hosts; then
-        sed -i "s/^127\.0\.1\.1.*/127.0.1.1\thomeflix/" /etc/hosts
+        sed -i "s/^127\.0\.1\.1.*/127.0.1.1\tromeflix/" /etc/hosts
     else
-        printf '127.0.1.1\thomeflix\n' >> /etc/hosts
+        printf '127.0.1.1\tromeflix\n' >> /etc/hosts
     fi
     systemctl restart avahi-daemon >/dev/null 2>&1 || true
-    ok "Hostname cambiado a 'homeflix'"
+    ok "Hostname cambiado a 'romeflix'"
 else
-    ok "Hostname sin cambios (usa --set-hostname para llamarlo 'homeflix')"
+    ok "Hostname sin cambios (usa --set-hostname para llamarlo 'romeflix')"
 fi
 
 # ----------------------------------------------------------------------------
@@ -300,15 +300,15 @@ echo "   Configuración:  $CONFIG_DIR/config.json"
 echo "   Datos:          $DATA_DIR"
 echo "   Multimedia:     conecta un disco USB y se montará en $MEDIA_DIR"
 echo
-if [ "$current_host" = "homeflix" ]; then
-    echo "   Abre en tu navegador:  http://homeflix.local"
+if [ "$current_host" = "romeflix" ]; then
+    echo "   Abre en tu navegador:  http://romeflix.local"
 else
     echo "   Abre en tu navegador:  http://$current_host.local"
-    echo "   (ejecuta 'sudo ./install.sh --set-hostname' para usar http://homeflix.local)"
+    echo "   (ejecuta 'sudo ./install.sh --set-hostname' para usar http://romeflix.local)"
 fi
 echo
 echo "   Si la Pi no tiene red configurada, levantará el punto de acceso"
-echo "   WiFi 'HomeFlix-Setup': conéctate a él para configurar tu red."
+echo "   WiFi 'RomeFlix-Setup': conéctate a él para configurar tu red."
 echo
 echo "   Para desinstalar:  sudo ./install.sh --uninstall"
 echo "=============================================================="

@@ -1,7 +1,7 @@
 #!/bin/bash
-# homeflix-bootconfig.sh - Apply optional headless preconfiguration.
+# romeflix-bootconfig.sh - Apply optional headless preconfiguration.
 #
-# Reads /boot/firmware/homeflix-setup.txt (KEY=VALUE lines, tolerant to CRLF
+# Reads /boot/firmware/romeflix-setup.txt (KEY=VALUE lines, tolerant to CRLF
 # line endings, surrounding whitespace and single/double quotes):
 #   WIFI_SSID=MyNetwork
 #   WIFI_PASSWORD=secret        (optional: empty/absent = open network)
@@ -15,14 +15,14 @@
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
-SETUP_FILE="${HOMEFLIX_SETUP_FILE:-/boot/firmware/homeflix-setup.txt}"
-CON_NAME="homeflix-wifi"
-WIFI_IF="${HOMEFLIX_WIFI_IF:-wlan0}"
+SETUP_FILE="${ROMEFLIX_SETUP_FILE:-/boot/firmware/romeflix-setup.txt}"
+CON_NAME="romeflix-wifi"
+WIFI_IF="${ROMEFLIX_WIFI_IF:-wlan0}"
 NM_WAIT_SECONDS=30
 
 [ -f "$SETUP_FILE" ] || exit 0
 
-log() { echo "homeflix-bootconfig: $*"; }
+log() { echo "romeflix-bootconfig: $*"; }
 
 # Rename the setup file so an unrecoverable error is not retried on every boot.
 invalidate_setup_file() {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala HomeFlix DENTRO del Pi emulado (igual que lo haría un usuario sobre RPi OS):
+# Instala RomeFlix DENTRO del Pi emulado (igual que lo haría un usuario sobre RPi OS):
 # espera al SSH del huésped, monta el USB virtual, extrae el repo y ejecuta install.sh.
 # Requiere que ./04-run.sh esté corriendo en otra terminal (o en segundo plano con --headless).
 #
@@ -30,17 +30,17 @@ df -h /'
 msg "Montando USB virtual y extrayendo el repo dentro del huésped…"
 guest_ssh 'sudo mkdir -p /mnt/usb && sudo mount /dev/sda1 /mnt/usb 2>/dev/null || true
            ls /mnt/usb/ | head
-           mkdir -p ~/homeflix
-           tar -xzf /mnt/usb/homeflix-repo.tar.gz -C ~/homeflix
+           mkdir -p ~/romeflix
+           tar -xzf /mnt/usb/romeflix-repo.tar.gz -C ~/romeflix
            sudo umount /mnt/usb'
 
 msg "Ejecutando install.sh dentro del huésped (esto es LO LENTO bajo emulación)…"
-guest_ssh 'cd ~/homeflix && sudo ./install.sh --set-hostname' || die "install.sh falló — revisa la salida anterior"
+guest_ssh 'cd ~/romeflix && sudo ./install.sh --set-hostname' || die "install.sh falló — revisa la salida anterior"
 
 msg "Arrancando el dispatcher de modo (sin reiniciar)…"
-guest_ssh 'sudo systemctl restart homeflix-mode.service; sleep 5
-           systemctl is-active homeflix.service homeflix-portal.service 2>/dev/null || true
+guest_ssh 'sudo systemctl restart romeflix-mode.service; sleep 5
+           systemctl is-active romeflix.service romeflix-portal.service 2>/dev/null || true
            echo "--- estado ---"
-           systemctl --no-pager status homeflix-mode.service homeflix.service 2>/dev/null | head -30 || true'
+           systemctl --no-pager status romeflix-mode.service romeflix.service 2>/dev/null | head -30 || true'
 
 msg "Instalación completa. Ejecuta ./06-test.sh para validar la API, o abre http://localhost:$HTTP_PORT"

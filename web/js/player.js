@@ -83,7 +83,7 @@ export async function render(root, params, query) {
   }
 
   root.innerHTML = '';
-  document.title = `HomeFlix — ${item.title || 'Reproduciendo'}`;
+  document.title = `RomeFlix — ${item.title || 'Reproduciendo'}`;
 
   // Remote (P2P) items stream with real Range support from peerflix, so they
   // use the native timeline like a direct-play file and never transcode.

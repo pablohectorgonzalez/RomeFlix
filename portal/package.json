@@ -1,7 +1,7 @@
 {
-  "name": "homeflix-portal",
+  "name": "romeflix-portal",
   "version": "1.0.0",
-  "description": "Portal cautivo de configuración WiFi para HomeFlix",
+  "description": "Portal cautivo de configuración WiFi para RomeFlix",
   "private": true,
   "license": "MIT",
   "type": "commonjs",
@@ -11,7 +11,7 @@
   },
   "scripts": {
     "start": "node src/index.js",
-    "mock": "HOMEFLIX_PORTAL_MOCK=1 node src/index.js"
+    "mock": "ROMEFLIX_PORTAL_MOCK=1 node src/index.js"
   },
   "dependencies": {
     "express": "^4.19.2"

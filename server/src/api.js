@@ -25,7 +25,7 @@ function createApiRouter({ config, library, profiles, scanner, version }) {
   const router = express.Router();
   router.use(express.json({ limit: '1mb' }));
 
-  // HTTP client / reverse proxy for the HomeFlix Mesh companion. A single
+  // HTTP client / reverse proxy for the RomeFlix Mesh companion. A single
   // instance lives for the router's lifetime so its catalog cache is shared.
   const mesh = new MeshClient(config);
 
@@ -356,7 +356,7 @@ function createApiRouter({ config, library, profiles, scanner, version }) {
   /* ---------------- mesh management proxy ---------------- */
 
   // Same-origin gateway so the web can administer the mesh (identity, shares,
-  // peers, status, catalog) through HomeFlix. Strict allowlist inside
+  // peers, status, catalog) through RomeFlix. Strict allowlist inside
   // MeshClient — never an open proxy.
   router.all('/mesh/*', wrap((req, res) => mesh.proxyManagement(req, res)));
 

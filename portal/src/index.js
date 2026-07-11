@@ -1,10 +1,10 @@
 'use strict';
 
 /**
- * HomeFlix WiFi setup portal (captive portal).
+ * RomeFlix WiFi setup portal (captive portal).
  *
  * Runs as root in setup mode, bound to port 80 on the 10.42.0.1 hotspot
- * (HOMEFLIX_PORTAL_PORT overrides; defaults to 8090 in mock mode).
+ * (ROMEFLIX_PORTAL_PORT overrides; defaults to 8090 in mock mode).
  * DNS on the hotspot resolves every name to 10.42.0.1, and the OS-specific
  * connectivity-check endpoints below redirect to the portal UI so phones
  * and laptops pop up the "sign in to network" screen automatically.
@@ -14,7 +14,7 @@ const path = require('path');
 const express = require('express');
 const network = require('./network');
 
-const PORT = parseInt(process.env.HOMEFLIX_PORTAL_PORT, 10) || (network.MOCK ? 8090 : 80);
+const PORT = parseInt(process.env.ROMEFLIX_PORTAL_PORT, 10) || (network.MOCK ? 8090 : 80);
 const PORTAL_URL = 'http://10.42.0.1/';
 const MAX_SSID_BYTES = 32; // 802.11 limit
 const MAX_PASSWORD_LENGTH = 64; // WPA passphrases are 8-63 chars; 64 = PSK hex
@@ -80,7 +80,7 @@ app.post('/api/connect', (req, res) => {
   // Respond immediately; the nmcli sequence starts ~2 s later so this
   // response reaches the client before the hotspot goes down. The mDNS name
   // is derived from the real hostname so installs that keep a custom
-  // hostname get accurate instructions (stock installs report homeflix.local).
+  // hostname get accurate instructions (stock installs report romeflix.local).
   res.json({ status: 'connecting', hostname: `${network.getDevice().hostname}.local` });
 });
 
@@ -115,7 +115,7 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log(
-    `[portal] portal de configuración HomeFlix escuchando en el puerto ${PORT}` +
+    `[portal] portal de configuración RomeFlix escuchando en el puerto ${PORT}` +
       (network.MOCK ? ' (modo simulado)' : '')
   );
 });

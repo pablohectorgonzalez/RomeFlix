@@ -1,8 +1,8 @@
 // state.js — client-side persistent state (active profile, player prefs).
 
-const PROFILE_KEY = 'homeflix.profile';
-const VOLUME_KEY = 'homeflix.volume';
-const MUTED_KEY = 'homeflix.muted';
+const PROFILE_KEY = 'romeflix.profile';
+const VOLUME_KEY = 'romeflix.volume';
+const MUTED_KEY = 'romeflix.muted';
 
 /** @returns {{id:string,name:string,avatar:string}|null} */
 export function getProfile() {

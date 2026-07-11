@@ -1,0 +1,12 @@
+# RomeFlix - runs the connectivity watchdog every 2 minutes (first run 3
+# minutes after boot, so romeflix-mode.service has already picked a mode).
+[Unit]
+Description=RomeFlix - Comprobación periódica de conectividad
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=2min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

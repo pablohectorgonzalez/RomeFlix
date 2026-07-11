@@ -1,6 +1,6 @@
 'use strict';
 
-// HTTP client and reverse proxy for the HomeFlix Mesh companion (share/).
+// HTTP client and reverse proxy for the RomeFlix Mesh companion (share/).
 //
 // The mesh runs as an independent local process (its own port, its own
 // dependencies) and is reached ONLY over HTTP using the native fetch of
@@ -32,7 +32,7 @@ const CATALOG_TTL_MS = 10000;
 // longer than a catalog read; give them a generous budget. This MUST stay above
 // Share's worst-case addPeer cost: dht.resolve (RESOLVE_TIMEOUT_MS = 4 s) plus
 // the catalog torrent download (FETCH_TIMEOUT_MS = 30 s) ≈ 34 s. Aborting first
-// would make HomeFlix report 502 while Share quietly finishes adding the node,
+// would make RomeFlix report 502 while Share quietly finishes adding the node,
 // so we allow a margin over that budget.
 const MANAGEMENT_TIMEOUT_MS = 40000;
 // How long to wait for Share to start answering a stream. On the first play of a
@@ -63,7 +63,7 @@ function isSafeSegments(segments) {
 
 /**
  * Management allowlist. Returns true only for the exact method + shape of the
- * Share endpoints the web is allowed to reach through HomeFlix. Everything
+ * Share endpoints the web is allowed to reach through RomeFlix. Everything
  * else (including Share's own stream/item/thumb endpoints, which have their
  * own dedicated routes) is denied.
  */
@@ -177,7 +177,7 @@ class MeshClient {
 
   /**
    * Proxy Share's peerflix stream, preserving Range / Content-Range / 206 /
-   * 200 / 416 / Content-Type and advertising X-HomeFlix-Mode: mesh. The
+   * 200 / 416 / Content-Type and advertising X-RomeFlix-Mode: mesh. The
    * upstream request is aborted as soon as the client disconnects, so no
    * peerflix reader is left hanging.
    */
@@ -196,7 +196,7 @@ class MeshClient {
     if (req.method === 'HEAD') {
       res.status(200);
       res.set('Accept-Ranges', 'bytes');
-      res.set('X-HomeFlix-Mode', 'mesh');
+      res.set('X-RomeFlix-Mode', 'mesh');
       return res.end();
     }
 
@@ -225,7 +225,7 @@ class MeshClient {
 
     res.status(upstream.status);
     copyHeaders(upstream, res, ['content-type', 'content-length', 'content-range', 'accept-ranges']);
-    res.set('X-HomeFlix-Mode', 'mesh');
+    res.set('X-RomeFlix-Mode', 'mesh');
 
     if (upstream.status === 204 || !upstream.body) {
       res.off('close', abort);

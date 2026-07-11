@@ -19,14 +19,14 @@ function rawPublicKeyFromKeyObject(publicKey) {
 }
 
 // A friendly default node name from the machine hostname: just the first label,
-// title-cased, so a DHCP FQDN like "customer.foo.isp.net" becomes "HomeFlix de
+// title-cased, so a DHCP FQDN like "customer.foo.isp.net" becomes "RomeFlix de
 // Customer" instead of leaking the whole ISP hostname into invite codes.
 function defaultNodeName() {
-  const label = String(os.hostname() || 'HomeFlix').split('.')[0].trim() || 'HomeFlix';
-  // A plain "homeflix" host would produce "HomeFlix de Homeflix"; just use the brand.
-  if (/^home-?flix$/i.test(label)) return 'HomeFlix';
+  const label = String(os.hostname() || 'RomeFlix').split('.')[0].trim() || 'RomeFlix';
+  // A plain "romeflix" host would produce "RomeFlix de Romeflix"; just use the brand.
+  if (/^rome-?flix$/i.test(label)) return 'RomeFlix';
   const pretty = label.charAt(0).toUpperCase() + label.slice(1);
-  return `HomeFlix de ${pretty}`.slice(0, 80);
+  return `RomeFlix de ${pretty}`.slice(0, 80);
 }
 
 // Rebuild a public KeyObject from a raw 32-byte ed25519 key.

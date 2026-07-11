@@ -1,6 +1,6 @@
 // mesh.js — "Red / Malla" screen: your node, sharing controls and the nodes
 // you follow. Everything talks to the Share companion through the same-origin
-// /api/mesh/* gateway that the HomeFlix server proxies, so no cross-origin or
+// /api/mesh/* gateway that the RomeFlix server proxies, so no cross-origin or
 // remote resources are involved.
 
 import { api, mesh } from './api.js';
@@ -581,7 +581,7 @@ function buildPeersSection(ctx) {
   const feedback = el('p', { class: 'mesh-feedback', role: 'status', hidden: '' });
   const input = el('input', {
     type: 'text',
-    placeholder: 'Pega un código HFX1-… o un enlace homeflix-mesh://',
+    placeholder: 'Pega un código RFX1-… o un enlace romeflix-mesh://',
     'aria-label': 'Código de invitación de otro nodo',
     autocomplete: 'off', spellcheck: 'false',
   });
@@ -614,7 +614,7 @@ function buildPeersSection(ctx) {
   async function addPeer() {
     let code = input.value.trim();
     if (!code) { showFeedback(feedback, 'Pega un código de invitación.', true); return; }
-    code = code.replace(/^homeflix-mesh:\/\//i, '').trim();
+    code = code.replace(/^romeflix-mesh:\/\//i, '').trim();
     addBtn.disabled = true;
     input.disabled = true;
     try {

@@ -1,6 +1,6 @@
 'use strict';
 
-// Configuration loading: /etc/homeflix/config.json (or HOMEFLIX_CONFIG) merged
+// Configuration loading: /etc/romeflix/config.json (or ROMEFLIX_CONFIG) merged
 // over built-in defaults, then overridden by environment variables.
 
 const fs = require('fs');
@@ -8,16 +8,16 @@ const path = require('path');
 
 const DEFAULTS = {
   port: 80,
-  mediaRoots: ['/media/homeflix'],
-  dataDir: '/var/lib/homeflix',
-  serverName: 'HomeFlix',
+  mediaRoots: ['/media/romeflix'],
+  dataDir: '/var/lib/romeflix',
+  serverName: 'RomeFlix',
   transcode: {
     maxHeight: 1080,
     videoBitrate: '4M',
     audioBitrate: '160k',
     encoder: 'auto'
   },
-  // HomeFlix Mesh companion (share/). The server talks to it over HTTP only;
+  // RomeFlix Mesh companion (share/). The server talks to it over HTTP only;
   // when disabled or unreachable the mesh simply does not appear.
   mesh: {
     enabled: true,
@@ -51,7 +51,7 @@ function envFlag(value) {
 }
 
 function loadConfig() {
-  const configPath = process.env.HOMEFLIX_CONFIG || '/etc/homeflix/config.json';
+  const configPath = process.env.ROMEFLIX_CONFIG || '/etc/romeflix/config.json';
   let fileConfig = {};
   try {
     fileConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
@@ -73,22 +73,22 @@ function loadConfig() {
   };
 
   // Environment overrides (development on any Linux/Mac).
-  if (process.env.HOMEFLIX_PORT) {
-    const port = parseInt(process.env.HOMEFLIX_PORT, 10);
+  if (process.env.ROMEFLIX_PORT) {
+    const port = parseInt(process.env.ROMEFLIX_PORT, 10);
     if (Number.isInteger(port) && port > 0 && port < 65536) config.port = port;
   }
-  if (process.env.HOMEFLIX_MEDIA) {
-    const roots = process.env.HOMEFLIX_MEDIA.split(':').map((p) => p.trim()).filter(Boolean);
+  if (process.env.ROMEFLIX_MEDIA) {
+    const roots = process.env.ROMEFLIX_MEDIA.split(':').map((p) => p.trim()).filter(Boolean);
     if (roots.length) config.mediaRoots = roots.map((p) => path.resolve(p));
   }
-  if (process.env.HOMEFLIX_DATA) {
-    config.dataDir = path.resolve(process.env.HOMEFLIX_DATA);
+  if (process.env.ROMEFLIX_DATA) {
+    config.dataDir = path.resolve(process.env.ROMEFLIX_DATA);
   }
-  if (process.env.HOMEFLIX_MESH_URL) {
-    config.mesh.url = process.env.HOMEFLIX_MESH_URL;
+  if (process.env.ROMEFLIX_MESH_URL) {
+    config.mesh.url = process.env.ROMEFLIX_MESH_URL;
   }
-  if (process.env.HOMEFLIX_MESH_ENABLED !== undefined) {
-    config.mesh.enabled = envFlag(process.env.HOMEFLIX_MESH_ENABLED);
+  if (process.env.ROMEFLIX_MESH_ENABLED !== undefined) {
+    config.mesh.enabled = envFlag(process.env.ROMEFLIX_MESH_ENABLED);
   }
 
   if (!Array.isArray(config.mediaRoots)) config.mediaRoots = DEFAULTS.mediaRoots;

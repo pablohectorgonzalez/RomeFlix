@@ -1,4 +1,4 @@
-// api.js — thin wrapper around the same-origin HomeFlix REST API.
+// api.js — thin wrapper around the same-origin RomeFlix REST API.
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -88,7 +88,7 @@ export const api = {
 };
 
 /**
- * HomeFlix Mesh management client. Every call is same-origin: the HomeFlix
+ * RomeFlix Mesh management client. Every call is same-origin: the RomeFlix
  * server reverse-proxies `/api/mesh/<x>` to the Share companion's `/api/<x>`
  * (a strict allowlist). If the mesh is disabled or Share is unreachable these
  * requests fail with a clear message, which the mesh screen surfaces friendly.

@@ -50,7 +50,7 @@ function parseHash() {
 
 function renderHeader(activeName) {
   header.innerHTML = '';
-  header.append(el('a', { class: 'logo', href: '#/home', 'aria-label': 'HomeFlix — Inicio', text: 'HOMEFLIX' }));
+  header.append(el('a', { class: 'logo', href: '#/home', 'aria-label': 'RomeFlix — Inicio', text: 'ROMEFLIX' }));
 
   const nav = el('nav', { class: 'main-nav', 'aria-label': 'Navegación principal' });
   for (const link of NAV_LINKS) {
@@ -99,7 +99,7 @@ async function navigate() {
   header.hidden = !!chromeless || !route;
   document.body.classList.toggle('player-open', !!route && route.name === 'player');
   renderHeader(route ? route.name : '');
-  document.title = route ? `HomeFlix — ${route.title}` : 'HomeFlix';
+  document.title = route ? `RomeFlix — ${route.title}` : 'RomeFlix';
 
   main.innerHTML = '';
   window.scrollTo(0, 0);

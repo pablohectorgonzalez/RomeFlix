@@ -6,16 +6,16 @@
 //     pk  = raw ed25519 public key, base64url (32 bytes)
 //     cat = catalog infoHash (40 hex), snapshot at export time
 //     tr  = embedded trackers (array of URLs)
-//   code  = "HFX1-" + base64url(JSON(content))
-//   link  = "homeflix-mesh://<code>"
+//   code  = "RFX1-" + base64url(JSON(content))
+//   link  = "romeflix-mesh://<code>"
 //
 // Decoding is strictly defensive: any malformed input yields a structured error
 // instead of throwing.
 
 const { publicKeyObjectFromRaw } = require('./identity');
 
-const PREFIX = 'HFX1-';
-const LINK_PREFIX = 'homeflix-mesh://';
+const PREFIX = 'RFX1-';
+const LINK_PREFIX = 'romeflix-mesh://';
 const MAX_CODE_LENGTH = 8 * 1024; // hard cap to bound parsing work
 const MAX_TRACKERS = 24;
 const MAX_TRACKER_LENGTH = 512;
@@ -97,7 +97,7 @@ function decodeInvite(input) {
     if (code.startsWith(LINK_PREFIX)) code = code.slice(LINK_PREFIX.length).trim();
     if (code.length === 0) return { ok: false, error: 'Código de invitación vacío' };
     if (code.length > MAX_CODE_LENGTH) return { ok: false, error: 'Código de invitación demasiado largo' };
-    if (!code.startsWith(PREFIX)) return { ok: false, error: 'Formato de código no reconocido (falta el prefijo HFX1-)' };
+    if (!code.startsWith(PREFIX)) return { ok: false, error: 'Formato de código no reconocido (falta el prefijo RFX1-)' };
 
     const payload = code.slice(PREFIX.length);
     if (!BASE64URL.test(payload)) return { ok: false, error: 'El código contiene caracteres no válidos' };

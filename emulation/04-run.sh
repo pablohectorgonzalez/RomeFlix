@@ -11,8 +11,8 @@
 # Nota: con -no-reboot, cualquier "reboot" dentro del huésped TERMINA QEMU; relanza este script.
 #
 # Accesos con la máquina encendida:
-#   SSH:  ssh -p 2222 admin@localhost   (contraseña: homeflix)
-#   Web:  http://localhost:8080         (HomeFlix o portal, puerto 80 del huésped)
+#   SSH:  ssh -p 2222 admin@localhost   (contraseña: romeflix)
+#   Web:  http://localhost:8080         (RomeFlix o portal, puerto 80 del huésped)
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 require qemu-system-aarch64
@@ -56,7 +56,7 @@ fi
 
 APPEND_COMMON="rw console=ttyAMA0,115200 root=/dev/mmcblk0p2 rootdelay=1 fsck.repair=yes"
 
-# Nota: el init_resize de RPi OS no expande la raíz bajo QEMU; 05-install-homeflix.sh
+# Nota: el init_resize de RPi OS no expande la raíz bajo QEMU; 05-install-romeflix.sh
 # la agranda en caliente por SSH (sfdisk + resize2fs online) antes de instalar.
 
 msg "Arrancando Raspberry Pi emulada (red=$WITH_NET usb=$WITH_USB headless=$HEADLESS)…"

@@ -1,4 +1,4 @@
-# HomeFlix — Contrato de arquitectura (v1)
+# RomeFlix — Contrato de arquitectura (v1)
 
 Servidor de streaming multimedia casero tipo Netflix para Raspberry Pi. Este documento es el
 **contrato vinculante** entre componentes: rutas, puertos, API, formatos y flujo de arranque.
@@ -7,9 +7,9 @@ Cualquier desviación debe documentarse explícitamente.
 ## Visión general
 
 - **Hardware objetivo:** Raspberry Pi 4 / 5 (arm64), Raspberry Pi OS Lite (Bookworm, Debian 12), NetworkManager.
-- **Fuente multimedia:** discos USB externos, automontados en `/media/homeflix/<LABEL>`.
-- **Primer arranque:** si no hay red configurada, la Pi levanta un hotspot WiFi `HomeFlix-Setup`
-  con portal cautivo para elegir red WiFi. Tras conectar, opera en la red local como `http://homeflix.local`.
+- **Fuente multimedia:** discos USB externos, automontados en `/media/romeflix/<LABEL>`.
+- **Primer arranque:** si no hay red configurada, la Pi levanta un hotspot WiFi `RomeFlix-Setup`
+  con portal cautivo para elegir red WiFi. Tras conectar, opera en la red local como `http://romeflix.local`.
 - **Reproducción:** direct-play cuando el navegador soporta el formato; remux o transcodificación
   progresiva con FFmpeg cuando no. **Sin HLS y sin dependencias JS externas** (todo funciona offline).
 - **Idiomas:** UI y documentación en español; identificadores y comentarios de código en inglés.
@@ -17,7 +17,7 @@ Cualquier desviación debe documentarse explícitamente.
 ## Estructura del repositorio
 
 ```
-HomeFlix/
+RomeFlix/
 ├── docs/CONTRACT.md          # este documento
 ├── README.md                 # (lo escribe el orquestador al final — NO tocar)
 ├── server/                   # backend Node.js (componente: server)
@@ -26,7 +26,7 @@ HomeFlix/
 │       ├── index.js          # entrypoint: config, HTTP, static, API
 │       ├── config.js         # carga config + overrides por env
 │       ├── library.js        # índice JSON en memoria + persistencia atómica
-│       ├── scanner.js        # escaneo de /media/homeflix, ffprobe, clasificación
+│       ├── scanner.js        # escaneo de /media/romeflix, ffprobe, clasificación
 │       ├── streaming.js      # direct / remux / transcode con ffmpeg
 │       ├── thumbnails.js     # generación de miniaturas/pósters con ffmpeg
 │       ├── profiles.js       # perfiles + progreso de reproducción
@@ -42,24 +42,24 @@ HomeFlix/
 │   └── web/                  # UI del portal (HTML/CSS/JS vanilla, español)
 ├── system/                   # integración de sistema (componente: system)
 │   ├── systemd/
-│   │   ├── homeflix.service
-│   │   ├── homeflix-portal.service
-│   │   ├── homeflix-mode.service          # dispatcher de arranque (oneshot)
-│   │   ├── homeflix-watchdog.service      # chequeo de conectividad
-│   │   ├── homeflix-watchdog.timer
-│   │   └── homeflix-usbmount@.service     # montaje por dispositivo
-│   ├── udev/99-homeflix-usb.rules
-│   ├── networkmanager/homeflix-captive.conf   # → /etc/NetworkManager/dnsmasq-shared.d/
-│   ├── avahi/homeflix.service                 # anuncio mDNS _http._tcp
+│   │   ├── romeflix.service
+│   │   ├── romeflix-portal.service
+│   │   ├── romeflix-mode.service          # dispatcher de arranque (oneshot)
+│   │   ├── romeflix-watchdog.service      # chequeo de conectividad
+│   │   ├── romeflix-watchdog.timer
+│   │   └── romeflix-usbmount@.service     # montaje por dispositivo
+│   ├── udev/99-romeflix-usb.rules
+│   ├── networkmanager/romeflix-captive.conf   # → /etc/NetworkManager/dnsmasq-shared.d/
+│   ├── avahi/romeflix.service                 # anuncio mDNS _http._tcp
 │   ├── bin/
-│   │   ├── homeflix-mode.sh       # decide modo normal vs hotspot
-│   │   ├── homeflix-hotspot.sh    # up|down del hotspot con nmcli
-│   │   ├── homeflix-usbmount.sh   # add|remove montaje USB
-│   │   ├── homeflix-watchdog.sh   # fallback a hotspot si se pierde la red
-│   │   └── homeflix-bootconfig.sh # aplica /boot/firmware/homeflix-setup.txt
-│   └── config/config.json         # config por defecto → /etc/homeflix/config.json
+│   │   ├── romeflix-mode.sh       # decide modo normal vs hotspot
+│   │   ├── romeflix-hotspot.sh    # up|down del hotspot con nmcli
+│   │   ├── romeflix-usbmount.sh   # add|remove montaje USB
+│   │   ├── romeflix-watchdog.sh   # fallback a hotspot si se pierde la red
+│   │   └── romeflix-bootconfig.sh # aplica /boot/firmware/romeflix-setup.txt
+│   └── config/config.json         # config por defecto → /etc/romeflix/config.json
 ├── image/                    # construcción de la imagen OS (componente: image)
-│   ├── build.sh              # genera homeflix-<ver>.img.xz desde RPi OS Lite
+│   ├── build.sh              # genera romeflix-<ver>.img.xz desde RPi OS Lite
 │   ├── BUILD.md              # requisitos y uso del builder
 │   └── userconf.txt.example  # usuario por defecto para arranque headless
 └── install.sh                # instalación sobre un Raspberry Pi OS ya existente
@@ -72,33 +72,33 @@ HomeFlix/
 
 | Ruta | Contenido |
 |---|---|
-| `/opt/homeflix/` | copia del repo (server/, web/, portal/, system/) |
-| `/etc/homeflix/config.json` | configuración |
-| `/var/lib/homeflix/` | datos: `library.json`, `profiles.json`, `progress.json`, `thumbs/`, `cache/` |
-| `/media/homeflix/<LABEL>/` | discos USB automontados |
-| `/boot/firmware/homeflix-setup.txt` | preconfiguración opcional (wifi headless) |
+| `/opt/romeflix/` | copia del repo (server/, web/, portal/, system/) |
+| `/etc/romeflix/config.json` | configuración |
+| `/var/lib/romeflix/` | datos: `library.json`, `profiles.json`, `progress.json`, `thumbs/`, `cache/` |
+| `/media/romeflix/<LABEL>/` | discos USB automontados |
+| `/boot/firmware/romeflix-setup.txt` | preconfiguración opcional (wifi headless) |
 
-Usuario de servicio: `homeflix` (system user, grupos `video,render` para acceso al codificador HW).
+Usuario de servicio: `romeflix` (system user, grupos `video,render` para acceso al codificador HW).
 El portal y los scripts de red corren como **root** (necesitan nmcli/systemctl); el servidor
-principal corre como `homeflix` con `AmbientCapabilities=CAP_NET_BIND_SERVICE` (puerto 80).
+principal corre como `romeflix` con `AmbientCapabilities=CAP_NET_BIND_SERVICE` (puerto 80).
 
-## Configuración (`/etc/homeflix/config.json`)
+## Configuración (`/etc/romeflix/config.json`)
 
 ```json
 {
   "port": 80,
-  "mediaRoots": ["/media/homeflix"],
-  "dataDir": "/var/lib/homeflix",
-  "serverName": "HomeFlix",
+  "mediaRoots": ["/media/romeflix"],
+  "dataDir": "/var/lib/romeflix",
+  "serverName": "RomeFlix",
   "transcode": { "maxHeight": 1080, "videoBitrate": "4M", "audioBitrate": "160k", "encoder": "auto" }
 }
 ```
 
 Overrides por variables de entorno (para desarrollo en cualquier Linux/Mac):
-`HOMEFLIX_PORT`, `HOMEFLIX_MEDIA` (separado por `:`), `HOMEFLIX_DATA`, `HOMEFLIX_CONFIG`.
+`ROMEFLIX_PORT`, `ROMEFLIX_MEDIA` (separado por `:`), `ROMEFLIX_DATA`, `ROMEFLIX_CONFIG`.
 `encoder: "auto"` = usar `h264_v4l2m2m` si existe (Pi 4), si no `libx264 -preset veryfast`.
 
-## Modelo de datos (`/var/lib/homeflix/library.json`)
+## Modelo de datos (`/var/lib/romeflix/library.json`)
 
 Persistencia: JSON en disco, escrito **atómicamente** (write tmp + rename), índice en memoria.
 
@@ -112,7 +112,7 @@ Persistencia: JSON en disco, escrito **atómicamente** (write tmp + rename), ín
       "type": "movie|episode|video",
       "title": "…",                   // limpio: sin extensión, puntos→espacios, sin tags de calidad
       "year": 1998,                   // opcional, extraído de "(1998)" o ".1998."
-      "path": "/media/homeflix/USB1/Películas/…mkv",
+      "path": "/media/romeflix/USB1/Películas/…mkv",
       "size": 123456789,
       "duration": 5400.5,             // segundos (ffprobe)
       "width": 1920, "height": 1080,
@@ -151,7 +151,7 @@ Estático: `GET /` sirve `web/`. Todas las respuestas de error: `{ "error": "men
 | `GET /api/items/:id` | Item completo; `resumePosition` si `?profile=` |
 | `GET /api/shows/:slug` | `{ title, seasons: [{ season, episodes:[Item] }] }` |
 | `GET /api/search?q=` | `{ items: [...] }` — subcadena case/acento-insensible sobre title/show |
-| `GET /api/stream/:id?start=<seg>&quality=<1080|720|480|max>` | vídeo. Modos: **direct** (mp4/webm compatible → archivo con soporte Range), **remux** (códecs compatibles en mkv/mov → fMP4 `-c copy`), **transcode** (resto → fMP4 h264/aac progresivo). Header `X-HomeFlix-Mode: direct|remux|transcode`. `start` solo aplica a remux/transcode (seek virtual). Compatible direct-play: container mp4/mov+faststart o webm, vcodec h264|vp9|av1, acodec aac|mp3|opus|vorbis |
+| `GET /api/stream/:id?start=<seg>&quality=<1080|720|480|max>` | vídeo. Modos: **direct** (mp4/webm compatible → archivo con soporte Range), **remux** (códecs compatibles en mkv/mov → fMP4 `-c copy`), **transcode** (resto → fMP4 h264/aac progresivo). Header `X-RomeFlix-Mode: direct|remux|transcode`. `start` solo aplica a remux/transcode (seek virtual). Compatible direct-play: container mp4/mov+faststart o webm, vcodec h264|vp9|av1, acodec aac|mp3|opus|vorbis |
 | `GET /api/thumb/:id.jpg` | miniatura 480px (frame al 20 % de duración), generada perezosamente y cacheada en `dataDir/thumbs/` |
 | `GET /api/poster/:id.jpg` | poster.jpg/folder.jpg local si existe; si no → 302 a thumb |
 | `GET /api/profiles` / `POST /api/profiles {name, avatar}` / `DELETE /api/profiles/:id` | perfiles; avatar = emoji; máx 8 |
@@ -181,55 +181,55 @@ cliente). Validar `:id` con `^[a-f0-9]{12}$` y slugs con `^[a-z0-9-]+$`. Sin pat
 
 ## Portal WiFi (modo setup, puerto 80)
 
-UI en español, misma estética que la app (dark, logo HomeFlix). Corre como root.
+UI en español, misma estética que la app (dark, logo RomeFlix). Corre como root.
 
 | Endpoint | Descripción |
 |---|---|
 | `GET /` | UI del portal |
-| `GET /api/networks` | `{ networks: [{ ssid, signal (0-100), security }] }` — `nmcli -t -f SSID,SIGNAL,SECURITY dev wifi list --rescan yes`, dedup por ssid (mejor señal), sin ssid vacíos ni `HomeFlix-Setup` |
-| `POST /api/connect {ssid, password}` | responde inmediatamente `{"status":"connecting","hostname":"homeflix.local"}` y a los 2 s: baja hotspot → `nmcli dev wifi connect` (timeout 45 s) → si OK: marca configurado, `systemctl disable --now homeflix-portal`, arranca `homeflix.service`; si falla: borra la conexión fallida y restaura hotspot con `lastError` |
+| `GET /api/networks` | `{ networks: [{ ssid, signal (0-100), security }] }` — `nmcli -t -f SSID,SIGNAL,SECURITY dev wifi list --rescan yes`, dedup por ssid (mejor señal), sin ssid vacíos ni `RomeFlix-Setup` |
+| `POST /api/connect {ssid, password}` | responde inmediatamente `{"status":"connecting","hostname":"romeflix.local"}` y a los 2 s: baja hotspot → `nmcli dev wifi connect` (timeout 45 s) → si OK: marca configurado, `systemctl disable --now romeflix-portal`, arranca `romeflix.service`; si falla: borra la conexión fallida y restaura hotspot con `lastError` |
 | `GET /api/state` | `{ mode:"hotspot|connecting|connected|failed", ssid?, ip?, lastError? }` |
 | `GET /api/device` | `{ hostname, version, model }` (model desde `/proc/device-tree/model`) |
 | Captive-portal | `/generate_204`, `/gen_204`, `/hotspot-detect.html`, `/library/test/success.html`, `/ncsi.txt`, `/connecttest.txt`, `/success.txt`, `/canonical.html` → `302 http://10.42.0.1/` |
 
-Modo desarrollo: `HOMEFLIX_PORTAL_MOCK=1` simula nmcli (lista falsa, conexión que tarda 5 s,
-falla si password = "fail") y puerto `HOMEFLIX_PORTAL_PORT` (default 8090 en mock).
+Modo desarrollo: `ROMEFLIX_PORTAL_MOCK=1` simula nmcli (lista falsa, conexión que tarda 5 s,
+falla si password = "fail") y puerto `ROMEFLIX_PORTAL_PORT` (default 8090 en mock).
 
 ## Flujo de arranque y red
 
 ```
-boot → homeflix-mode.service (oneshot, root)
-  1. homeflix-bootconfig.sh: si existe /boot/firmware/homeflix-setup.txt
+boot → romeflix-mode.service (oneshot, root)
+  1. romeflix-bootconfig.sh: si existe /boot/firmware/romeflix-setup.txt
      (líneas KEY=VALUE: WIFI_SSID, WIFI_PASSWORD, HOSTNAME) → crear conexión NM,
      aplicar hostname, renombrar a .applied
   2. esperar NetworkManager (máx 30 s)
-  3. ¿ethernet con carrier o conexión wifi guardada (≠ homeflix-hotspot)?
-     SÍ → systemctl start homeflix.service
-     NO → homeflix-hotspot.sh up + systemctl start homeflix-portal.service
+  3. ¿ethernet con carrier o conexión wifi guardada (≠ romeflix-hotspot)?
+     SÍ → systemctl start romeflix.service
+     NO → romeflix-hotspot.sh up + systemctl start romeflix-portal.service
 ```
 
-- Hotspot: `nmcli con add type wifi ifname wlan0 con-name homeflix-hotspot autoconnect no
-  ssid HomeFlix-Setup mode ap ipv4.method shared` (abierto, sin clave; banda bg canal 6).
+- Hotspot: `nmcli con add type wifi ifname wlan0 con-name romeflix-hotspot autoconnect no
+  ssid RomeFlix-Setup mode ap ipv4.method shared` (abierto, sin clave; banda bg canal 6).
   NetworkManager en modo shared da `10.42.0.1/24` + DHCP/DNS propios.
-- Portal cautivo DNS: `system/networkmanager/homeflix-captive.conf` → instalado en
+- Portal cautivo DNS: `system/networkmanager/romeflix-captive.conf` → instalado en
   `/etc/NetworkManager/dnsmasq-shared.d/` con `address=/#/10.42.0.1`.
 - **Watchdog** (timer cada 2 min, solo en modo normal): si no hay conectividad
   (`nmcli networking connectivity check` = none y sin carrier ethernet) durante 3 chequeos
   seguidos y hay wifi guardada inalcanzable → volver a modo hotspot para reconfigurar.
-- mDNS: hostname `homeflix` + avahi-daemon → `http://homeflix.local`; el servicio avahi
+- mDNS: hostname `romeflix` + avahi-daemon → `http://romeflix.local`; el servicio avahi
   anuncia `_http._tcp` puerto 80.
-- `homeflix.service` y `homeflix-portal.service` declaran `Conflicts=` entre sí (ambos puerto 80).
+- `romeflix.service` y `romeflix-portal.service` declaran `Conflicts=` entre sí (ambos puerto 80).
 
 ## Automontaje USB
 
 - udev rule: `KERNEL=="sd[a-z][0-9]"` (+ mmcblk externos no-root si aplica) con
-  `ENV{ID_FS_USAGE}=="filesystem"` → `SYSTEMD_WANTS=homeflix-usbmount@%k.service`.
-- `homeflix-usbmount.sh add sdX1`: monta en `/media/homeflix/<LABEL|UUID>` (sanear label:
+  `ENV{ID_FS_USAGE}=="filesystem"` → `SYSTEMD_WANTS=romeflix-usbmount@%k.service`.
+- `romeflix-usbmount.sh add sdX1`: monta en `/media/romeflix/<LABEL|UUID>` (sanear label:
   `[A-Za-z0-9._-]`, resolver colisiones con sufijo `-2`), `ro`-fallback si rw falla,
-  opciones según fs: vfat/exfat/ntfs → `uid=homeflix,gid=homeflix,fmask=0133,dmask=0022`;
+  opciones según fs: vfat/exfat/ntfs → `uid=romeflix,gid=romeflix,fmask=0133,dmask=0022`;
   ext4 → mount normal. `remove` → umount lazy + rmdir.
 - Soportar: ext4, vfat, exfat, ntfs (paquetes `exfatprogs`, `ntfs-3g`).
-- El watcher del servidor detecta el cambio en `/media/homeflix` y re-escanea (sin IPC extra).
+- El watcher del servidor detecta el cambio en `/media/romeflix` y re-escanea (sin IPC extra).
 
 ## Imagen OS (`image/build.sh`)
 
@@ -239,12 +239,12 @@ boot → homeflix-mode.service (oneshot, root)
 - Pasos: descargar y verificar → descomprimir → `truncate +2G` + `parted` resize part2 + `resize2fs`
   → losetup + mount (root + boot en `rootfs/boot/firmware`) → copiar `qemu-aarch64-static` →
   chroot: `apt-get install -y nodejs npm ffmpeg dnsmasq-base avahi-daemon exfatprogs ntfs-3g`
-  → rsync repo a `/opt/homeflix` (excluir `.git`, `image/`, `docs/`, `node_modules`) →
-  `npm ci --omit=dev` en server y portal dentro del chroot → crear usuario `homeflix` →
-  instalar units/udev/avahi/nm configs desde `system/` → `systemctl enable` homeflix-mode,
-  watchdog.timer, avahi, ssh → hostname `homeflix` → `userconf.txt` en boot (usuario `homeflix`,
-  password `homeflix`, hash con openssl) → limpiar (apt clean, logs, qemu binary) → umount →
-  `xz -T0` → `homeflix-<versión>.img.xz` + SHA256. Versión = `HOMEFLIX_VERSION` o `1.0.0`.
+  → rsync repo a `/opt/romeflix` (excluir `.git`, `image/`, `docs/`, `node_modules`) →
+  `npm ci --omit=dev` en server y portal dentro del chroot → crear usuario `romeflix` →
+  instalar units/udev/avahi/nm configs desde `system/` → `systemctl enable` romeflix-mode,
+  watchdog.timer, avahi, ssh → hostname `romeflix` → `userconf.txt` en boot (usuario `romeflix`,
+  password `romeflix`, hash con openssl) → limpiar (apt clean, logs, qemu binary) → umount →
+  `xz -T0` → `romeflix-<versión>.img.xz` + SHA256. Versión = `ROMEFLIX_VERSION` o `1.0.0`.
 - No romper el auto-resize de primer arranque de RPi OS (no tocar `cmdline.txt` salvo necesario).
 - `install.sh` (repo raíz): mismo resultado sobre un RPi OS ya instalado (apt + copiar + enable),
   idempotente, con `--uninstall`.
@@ -260,7 +260,7 @@ acento rojo `#e50914`, tipografía system-ui. Rutas hash (`#/home`, `#/item/<id>
    con scroll (drag + botones flecha), tarjetas con thumb, título, progreso (barra roja), hover-zoom.
 3. **Detalle**: modal/página con poster, metadata, botón ▶ Reproducir / Reanudar; series → temporadas/episodios.
 4. **Reproductor**: `<video>` fullscreen con controles propios (play/pausa, barra con seek virtual
-   según `X-HomeFlix-Mode`/metadata, volumen, ±10 s, fullscreen, selector de calidad para
+   según `X-RomeFlix-Mode`/metadata, volumen, ±10 s, fullscreen, selector de calidad para
    transcode, "siguiente episodio" en series). Guardar progreso cada 10 s y en pause/unload.
    Atajos: espacio, ←/→, F, M. Auto-ocultar controles a los 3 s.
 5. **Búsqueda** con debounce 300 ms. **Ajustes**: estado del servidor, discos y espacio,
@@ -274,5 +274,5 @@ Responsive: TV/desktop/tablet/móvil. Accesible por teclado.
 - Node ≥ 18, CommonJS o ESM coherente por paquete, `express` como única dependencia de runtime.
 - Nada de placeholders/TODOs: todo el código funcional y completo.
 - Scripts bash: `set -euo pipefail`, shellcheck-clean razonable, comprobar prerrequisitos.
-- Los servicios systemd usan rutas absolutas de `/opt/homeflix`.
+- Los servicios systemd usan rutas absolutas de `/opt/romeflix`.
 - Todo texto visible al usuario final en español.

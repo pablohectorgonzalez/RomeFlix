@@ -70,7 +70,7 @@ export async function render(root) {
     });
     root.append(el('div', { class: 'view' },
       emptyState('📀', 'Tu biblioteca está vacía',
-        'Conecta un disco USB con tus videos para empezar. HomeFlix lo detectará y catalogará automáticamente.',
+        'Conecta un disco USB con tus videos para empezar. RomeFlix lo detectará y catalogará automáticamente.',
         scanBtn,
         el('a', { class: 'btn ghost', href: '#/settings', text: 'Ir a Ajustes' }))));
     return;

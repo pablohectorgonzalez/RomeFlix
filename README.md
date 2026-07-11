@@ -1,21 +1,21 @@
-# HomeFlix 🎬
+# RomeFlix 🎬
 
 Tu Netflix casero en una Raspberry Pi. Conecta tus discos USB con videos familiares,
-películas y series, y HomeFlix construye automáticamente una plataforma de streaming
+películas y series, y RomeFlix construye automáticamente una plataforma de streaming
 para toda la casa: portadas, filas por categoría, perfiles, "seguir viendo" y
 reproducción en cualquier navegador — todo **100 % local, sin internet ni cuentas**.
 
 ## Cómo funciona
 
-1. **Flashea** la imagen `homeflix-x.y.z.img.xz` en una microSD con Raspberry Pi Imager.
-2. **Primer arranque**: la Pi crea la red WiFi abierta **`HomeFlix-Setup`**. Conéctate
+1. **Flashea** la imagen `romeflix-x.y.z.img.xz` en una microSD con Raspberry Pi Imager.
+2. **Primer arranque**: la Pi crea la red WiFi abierta **`RomeFlix-Setup`**. Conéctate
    desde el teléfono; el portal cautivo se abre solo y te deja elegir tu red WiFi de casa.
-3. La Pi se conecta a tu red y desde entonces vive en **`http://homeflix.local`**.
+3. La Pi se conecta a tu red y desde entonces vive en **`http://romeflix.local`**.
 4. **Conecta un disco USB** con tus videos: se monta solo, se escanea solo, y en segundos
    aparece tu catálogo con miniaturas generadas automáticamente.
 
 Si la Pi pierde tu WiFi (te mudaste, cambiaste el router), un watchdog la devuelve al
-modo `HomeFlix-Setup` para reconfigurarla — nunca se queda inaccesible.
+modo `RomeFlix-Setup` para reconfigurarla — nunca se queda inaccesible.
 
 ## Organiza tus discos así
 
@@ -38,17 +38,17 @@ Nombres flexibles: se ignoran mayúsculas y acentos y basta la primera palabra
 ### Opción A — Imagen OS (recomendada)
 
 ```bash
-cd image && sudo ./build.sh        # genera homeflix-1.0.0.img.xz (ver image/BUILD.md)
+cd image && sudo ./build.sh        # genera romeflix-1.0.0.img.xz (ver image/BUILD.md)
 ```
 
-Flashéala con Raspberry Pi Imager. SSH: `homeflix` / `homeflix` (cámbiala al entrar).
-Preconfiguración headless opcional: crea `homeflix-setup.txt` en la partición boot con
+Flashéala con Raspberry Pi Imager. SSH: `romeflix` / `romeflix` (cámbiala al entrar).
+Preconfiguración headless opcional: crea `romeflix-setup.txt` en la partición boot con
 `WIFI_SSID=...`, `WIFI_PASSWORD=...`, `HOSTNAME=...`.
 
 ### Opción B — Sobre un Raspberry Pi OS existente
 
 ```bash
-sudo ./install.sh --set-hostname   # instala paquetes, servicios y arranca HomeFlix
+sudo ./install.sh --set-hostname   # instala paquetes, servicios y arranca RomeFlix
 ```
 
 ### Opción C — Probar en tu computadora
@@ -56,11 +56,11 @@ sudo ./install.sh --set-hostname   # instala paquetes, servicios y arranca HomeF
 - **Solo la app** (cualquier Linux/Mac con Node ≥ 18 y ffmpeg):
   ```bash
   cd server && npm install
-  HOMEFLIX_PORT=8080 HOMEFLIX_MEDIA=../sample-media HOMEFLIX_DATA=../.data npm start
+  ROMEFLIX_PORT=8080 ROMEFLIX_MEDIA=../sample-media ROMEFLIX_DATA=../.data npm start
   ```
 - **La Raspberry Pi completa emulada con QEMU** (OS real, automontaje USB, systemd):
   ver **[emulation/README.md](emulation/README.md)**.
-- **El portal WiFi sin hardware**: `HOMEFLIX_PORTAL_MOCK=1 node portal/src/index.js`
+- **El portal WiFi sin hardware**: `ROMEFLIX_PORTAL_MOCK=1 node portal/src/index.js`
   → http://localhost:8090.
 
 ## Arquitectura
@@ -75,8 +75,8 @@ sudo ./install.sh --set-hostname   # instala paquetes, servicios y arranca HomeF
 | [emulation/](emulation/) | Banco de pruebas: Raspberry Pi emulada en QEMU sin hardware |
 | [docs/CONTRACT.md](docs/CONTRACT.md) | Contrato de arquitectura: rutas, API, formatos y flujo de arranque |
 
-**Rutas en la Pi:** app en `/opt/homeflix`, datos en `/var/lib/homeflix`, config en
-`/etc/homeflix/config.json`, discos en `/media/homeflix/<ETIQUETA>`.
+**Rutas en la Pi:** app en `/opt/romeflix`, datos en `/var/lib/romeflix`, config en
+`/etc/romeflix/config.json`, discos en `/media/romeflix/<ETIQUETA>`.
 
 **Hardware:** Raspberry Pi 4 o 5 (64 bits). En Pi 4 la transcodificación usa el
 codificador por hardware (`h264_v4l2m2m`); el direct-play y el remux (la mayoría de los

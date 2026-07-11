@@ -1,8 +1,8 @@
 {
   "port": 80,
-  "mediaRoots": ["/media/homeflix"],
-  "dataDir": "/var/lib/homeflix",
-  "serverName": "HomeFlix",
+  "mediaRoots": ["/media/romeflix"],
+  "dataDir": "/var/lib/romeflix",
+  "serverName": "RomeFlix",
   "transcode": {
     "maxHeight": 1080,
     "videoBitrate": "4M",

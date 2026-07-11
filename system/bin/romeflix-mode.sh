@@ -1,22 +1,22 @@
 #!/bin/bash
-# homeflix-mode.sh - Boot dispatcher for HomeFlix.
+# romeflix-mode.sh - Boot dispatcher for RomeFlix.
 #
 # Decides between:
-#   - normal mode: start homeflix.service (media server), when the Pi has an
+#   - normal mode: start romeflix.service (media server), when the Pi has an
 #     ethernet link with carrier or at least one saved WiFi connection
 #     (other than the setup hotspot), or
-#   - setup mode: bring the "HomeFlix-Setup" hotspot up and start the captive
-#     configuration portal (homeflix-portal.service).
+#   - setup mode: bring the "RomeFlix-Setup" hotspot up and start the captive
+#     configuration portal (romeflix-portal.service).
 #
-# Invoked at boot by homeflix-mode.service (oneshot, root).
+# Invoked at boot by romeflix-mode.service (oneshot, root).
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOTSPOT_NAME="homeflix-hotspot"
+HOTSPOT_NAME="romeflix-hotspot"
 NM_WAIT_SECONDS=30
 
-log() { echo "homeflix-mode: $*"; }
+log() { echo "romeflix-mode: $*"; }
 
 # True when any physical non-wireless interface reports link carrier.
 has_ethernet_carrier() {
@@ -52,22 +52,22 @@ has_saved_wifi() {
 }
 
 start_normal() {
-    log "modo normal: arrancando homeflix.service"
-    systemctl start homeflix.service
+    log "modo normal: arrancando romeflix.service"
+    systemctl start romeflix.service
 }
 
 start_setup() {
     log "modo setup: levantando hotspot y portal de configuración"
-    if ! "$SCRIPT_DIR/homeflix-hotspot.sh" up; then
+    if ! "$SCRIPT_DIR/romeflix-hotspot.sh" up; then
         log "aviso: no se pudo levantar el hotspot (¿sin interfaz WiFi?)"
     fi
-    systemctl start homeflix-portal.service
+    systemctl start romeflix-portal.service
 }
 
 # 1. Apply optional headless preconfiguration from /boot/firmware.
-if [ -x "$SCRIPT_DIR/homeflix-bootconfig.sh" ]; then
-    if ! "$SCRIPT_DIR/homeflix-bootconfig.sh"; then
-        log "aviso: homeflix-bootconfig.sh terminó con error (continuando)"
+if [ -x "$SCRIPT_DIR/romeflix-bootconfig.sh" ]; then
+    if ! "$SCRIPT_DIR/romeflix-bootconfig.sh"; then
+        log "aviso: romeflix-bootconfig.sh terminó con error (continuando)"
     fi
 fi
 

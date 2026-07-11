@@ -25,7 +25,7 @@ export async function render(root, params) {
   }
 
   root.innerHTML = '';
-  document.title = `HomeFlix — ${item.title || 'Detalle'}`;
+  document.title = `RomeFlix — ${item.title || 'Detalle'}`;
 
   const isMesh = isMeshId(item.id);
   const view = el('div', { class: 'view full-bleed' });

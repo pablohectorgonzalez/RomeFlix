@@ -29,7 +29,7 @@ export async function render(root, params) {
   }
 
   root.innerHTML = '';
-  document.title = `HomeFlix — ${show.title || 'Serie'}`;
+  document.title = `RomeFlix — ${show.title || 'Serie'}`;
 
   const seasons = (Array.isArray(show.seasons) ? show.seasons : [])
     .filter((s) => Array.isArray(s.episodes) && s.episodes.length)

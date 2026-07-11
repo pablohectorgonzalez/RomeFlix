@@ -1,8 +1,8 @@
 'use strict';
 
-// HomeFlix Mesh entrypoint: loads config + identity, wires the engine modules
+// RomeFlix Mesh entrypoint: loads config + identity, wires the engine modules
 // together, seeds previously-shared items and the signed catalog, and serves
-// the HTTP API. Runs as its own process/service, independent of the HomeFlix
+// the HTTP API. Runs as its own process/service, independent of the RomeFlix
 // server (which talks to it over HTTP only).
 
 const fs = require('fs');
@@ -239,7 +239,7 @@ async function main() {
   const node = await createNode(process.env);
   await node.listen();
   // eslint-disable-next-line no-console
-  console.log(`[mesh] HomeFlix Mesh escuchando en http://${node.config.host}:${node.config.port} ` +
+  console.log(`[mesh] RomeFlix Mesh escuchando en http://${node.config.host}:${node.config.port} ` +
     `(nodo ${node.ctx.identity.node8} "${node.ctx.identity.name}", motor: ${ENGINE_NAME})`);
 
   let closing = false;

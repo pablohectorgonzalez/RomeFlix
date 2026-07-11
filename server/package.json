@@ -1,7 +1,7 @@
 {
-  "name": "homeflix-server",
+  "name": "romeflix-server",
   "version": "1.0.0",
-  "description": "Servidor de streaming multimedia casero HomeFlix",
+  "description": "Servidor de streaming multimedia casero RomeFlix",
   "private": true,
   "main": "src/index.js",
   "scripts": {

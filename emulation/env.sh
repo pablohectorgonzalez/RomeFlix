@@ -1,4 +1,4 @@
-# Shared configuration for the HomeFlix emulation harness. Sourced by every script.
+# Shared configuration for the RomeFlix emulation harness. Sourced by every script.
 # Everything here runs WITHOUT root: partitions are manipulated with mtools/parted
 # on plain files, and QEMU runs as a regular user.
 
@@ -28,9 +28,9 @@ DTB="$WORK_DIR/bcm2710-rpi-3-b.dtb"
 
 # Guest access
 SSH_PORT=2222      # host port → guest 22
-HTTP_PORT=8080     # host port → guest 80 (HomeFlix / portal)
+HTTP_PORT=8080     # host port → guest 80 (RomeFlix / portal)
 GUEST_USER=admin   # created via userconf.txt on first boot
-GUEST_PASS=homeflix
+GUEST_PASS=romeflix
 
 # Flag files
 RESIZED_FLAG="$WORK_DIR/.rootfs-resized"

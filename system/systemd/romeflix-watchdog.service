@@ -1,0 +1,8 @@
+# RomeFlix - connectivity watchdog, triggered by romeflix-watchdog.timer.
+[Unit]
+Description=RomeFlix - Watchdog de conectividad
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/romeflix/system/bin/romeflix-watchdog.sh
