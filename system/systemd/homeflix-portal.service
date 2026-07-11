@@ -1,0 +1,26 @@
+# HomeFlix - WiFi setup portal (setup mode).
+# Runs as root on purpose: it drives nmcli and systemctl to configure the
+# network and to hand control over to homeflix.service once connected.
+[Unit]
+Description=HomeFlix - Portal de configuración WiFi (modo setup)
+After=network.target NetworkManager.service
+Wants=NetworkManager.service
+# Both services bind port 80: Conflicts= makes systemd stop the other one, and
+# the mutual After= (here and in homeflix.service) orders that stop BEFORE this
+# start so the port is actually free. No ordering cycle: conflicting units are
+# never started in the same transaction.
+Conflicts=homeflix.service
+After=homeflix.service
+
+[Service]
+Type=simple
+User=root
+Environment=NODE_ENV=production
+WorkingDirectory=/opt/homeflix/portal
+ExecStart=/usr/bin/node /opt/homeflix/portal/src/index.js
+Restart=on-failure
+RestartSec=3
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,35 @@
+# Dependencias (se regeneran con npm ci / install.sh)
+node_modules/
+
+# Datos de ejecución (biblioteca, perfiles, progreso, identidad de malla con clave privada)
+.data/
+.data-*/
+*.pid
+
+# Banco de emulación: descargas e imágenes virtuales (pesan GB, se regeneran)
+emulation/cache/
+emulation/work/
+
+# Construcción de la imagen OS: trabajo y salida
+image/work/
+image/out/
+
+# Imágenes de disco y comprimidos (se distribuyen por GitHub Releases, no en el repo)
+*.img
+*.img.xz
+*.img.gz
+*.zip
+*.sha256
+
+# Claves privadas y secretos (nunca subir)
+*.pem
+*.key
+node.key
+
+# Basura del sistema
+.DS_Store
+Thumbs.db
+*.log
+
+# Config local del editor/preview (rutas específicas de la máquina)
+.claude/

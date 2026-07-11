@@ -1,0 +1,15 @@
+# HomeFlix - boot dispatcher: decides between normal mode (media server)
+# and setup mode (hotspot + captive portal). See system/bin/homeflix-mode.sh.
+[Unit]
+Description=HomeFlix - Selector de modo de arranque (normal o hotspot)
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=120
+ExecStart=/opt/homeflix/system/bin/homeflix-mode.sh
+
+[Install]
+WantedBy=multi-user.target

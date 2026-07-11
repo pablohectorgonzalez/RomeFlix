@@ -1,0 +1,19 @@
+{
+  "name": "homeflix-portal",
+  "version": "1.0.0",
+  "description": "Portal cautivo de configuración WiFi para HomeFlix",
+  "private": true,
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "mock": "HOMEFLIX_PORTAL_MOCK=1 node src/index.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}

@@ -1,0 +1,664 @@
+'use strict';
+
+// Media scanner: walks every media root, classifies files by folder layout,
+// probes new/changed files with ffprobe (max concurrency 2) and updates the
+// library incrementally. A watcher (fs.watch, debounce 5 s) on each media
+// root detects drives being plugged or unplugged. Items whose drive is gone
+// are kept in the index but flagged offline:true. Read errors (dying disk,
+// permissions, stale mountpoints) are treated like a missing drive so a
+// transient failure never deletes items or their saved progress.
+
+const fs = require('fs');
+const fsp = fs.promises;
+const path = require('path');
+const crypto = require('crypto');
+const { execFile } = require('child_process');
+const { POSTER_NAMES } = require('./thumbnails');
+
+const VIDEO_EXTENSIONS = new Set([
+  '.mp4', '.mkv', '.webm', '.avi', '.mov', '.m4v',
+  '.mpg', '.mpeg', '.ts', '.wmv', '.flv', '.3gp'
+]);
+
+const IGNORED_DIR_NAMES = new Set(['system volume information', '$recycle.bin', 'lost+found']);
+
+const PROBE_CONCURRENCY = 2;
+const WATCH_DEBOUNCE_MS = 5000;
+const WATCH_RETRY_MS = 30000;
+const MAX_DEPTH = 8;
+
+// Root folder names (accent/case-insensitive) mapped to canonical categories.
+const CATEGORY_FOLDERS = {
+  peliculas: 'movies', movies: 'movies', cine: 'movies',
+  series: 'shows', shows: 'shows', tv: 'shows',
+  videos: 'home', familia: 'home', casero: 'home', home: 'home', recuerdos: 'home'
+};
+
+// Tokens that mark the start of release/quality junk in a file name.
+const TAG_RE = new RegExp(
+  '^(480p|576p|720p|1080p|1440p|2160p|4k|uhd|fhd|hd|sd|bluray|blu-ray|brrip|bdrip|dvdrip|dvd|dvd5|dvd9|' +
+  'webrip|web-dl|webdl|web|hdtv|hdrip|camrip|hdcam|ts|telesync|x264|x265|h264|h265|h_264|hevc|avc|av1|' +
+  'xvid|divx|aac|aac2|ac3|eac3|dts|dts-hd|truehd|mp3|flac|opus|5\\.1|7\\.1|10bit|8bit|hdr|hdr10|dv|sdr|' +
+  'remux|proper|repack|extended|uncut|unrated|remastered|limited|internal|complete|multi|latino|castellano|' +
+  'espanol|spanish|english|vose|subesp|dual)$',
+  'i'
+);
+
+const CONTAINER_BY_EXT = {
+  '.mp4': 'mp4', '.m4v': 'mp4', '.mov': 'mov', '.webm': 'webm', '.mkv': 'matroska',
+  '.avi': 'avi', '.mpg': 'mpeg', '.mpeg': 'mpeg', '.ts': 'mpegts', '.wmv': 'asf',
+  '.flv': 'flv', '.3gp': '3gp'
+};
+
+/* ------------------------------------------------------------------ */
+/* Name parsing helpers                                                */
+/* ------------------------------------------------------------------ */
+
+function normalizeText(text) {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+// Exact folder-name match first; otherwise the first word decides, so natural
+// compound names ("Videos Familiares", "Pel\u00edculas de acci\u00f3n") still classify.
+function categoryForFolder(name) {
+  const norm = normalizeText(name);
+  if (CATEGORY_FOLDERS[norm]) return CATEGORY_FOLDERS[norm];
+  const firstWord = norm.split(/[^a-z0-9]+/).filter(Boolean)[0];
+  return (firstWord && CATEGORY_FOLDERS[firstWord]) || null;
+}
+
+function slugify(text) {
+  const slug = normalizeText(text).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return slug || 'sin-titulo';
+}
+
+function isIgnoredName(name) {
+  if (name.startsWith('.')) return true; // dotfiles and .Trash*
+  return IGNORED_DIR_NAMES.has(name.toLowerCase());
+}
+
+function isSampleFile(name) {
+  return /^sample\./i.test(name);
+}
+
+function isVideoFile(name) {
+  return VIDEO_EXTENSIONS.has(path.extname(name).toLowerCase());
+}
+
+/**
+ * Clean a base name (no extension): "Movie.Name.1998.1080p.BluRay.x264-GRP"
+ * becomes { title: "Movie Name", year: 1998 }. Year is taken from "(1998)"
+ * or a dot/space-delimited "1998" that is not the very first token.
+ */
+function parseName(baseName) {
+  let name = String(baseName || '');
+  let year = null;
+
+  // Parenthesised year takes priority; everything after it is junk.
+  const paren = name.match(/\(((?:19|20)\d{2})\)/);
+  if (paren) {
+    year = parseInt(paren[1], 10);
+    name = name.slice(0, paren.index);
+  }
+
+  name = name.replace(/\[[^\]]*\]/g, ' '); // drop [release groups]
+  name = name.replace(/[._]+/g, ' ');
+
+  const tokens = name.split(/\s+/).filter(Boolean);
+  const kept = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    // A bare year (not leading, so "2001 A Space Odyssey" survives) ends the title.
+    if (year === null && i > 0 && /^(19|20)\d{2}$/.test(token)) {
+      year = parseInt(token, 10);
+      break;
+    }
+    if (TAG_RE.test(token)) break; // quality tags end the title too
+    kept.push(token);
+  }
+
+  let title = kept.join(' ').replace(/[\s\-–—]+$/g, '').trim();
+  if (!title) title = tokens.join(' ').trim() || String(baseName);
+  return { title, year };
+}
+
+/** Detect SxxExx or 1x02 patterns. Returns { season, episode, index, length } or null. */
+function parseEpisodeTag(baseName) {
+  let m = baseName.match(/\bS(\d{1,2})[ ._-]?E(\d{1,3})\b/i);
+  if (m) return { season: parseInt(m[1], 10), episode: parseInt(m[2], 10), index: m.index, length: m[0].length };
+  m = baseName.match(/\b(\d{1,2})x(\d{2,3})\b/i);
+  if (m) return { season: parseInt(m[1], 10), episode: parseInt(m[2], 10), index: m.index, length: m[0].length };
+  return null;
+}
+
+function parseSeasonFolder(name) {
+  const m = normalizeText(name).match(/^(?:temporada|season)\s*(\d{1,3})$/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+function hashId(relPath) {
+  return crypto.createHash('sha1').update(relPath).digest('hex').slice(0, 12);
+}
+
+function normalizeContainer(filePath, formatName) {
+  const byExt = CONTAINER_BY_EXT[path.extname(filePath).toLowerCase()];
+  if (byExt) return byExt;
+  const first = String(formatName || '').split(',')[0].trim();
+  return first || 'unknown';
+}
+
+/* ------------------------------------------------------------------ */
+/* ffprobe                                                             */
+/* ------------------------------------------------------------------ */
+
+function ffprobe(filePath) {
+  return new Promise((resolve, reject) => {
+    const args = ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', filePath];
+    execFile('ffprobe', args, { maxBuffer: 16 * 1024 * 1024, timeout: 60000, killSignal: 'SIGKILL' },
+      (err, stdout) => {
+        if (err) return reject(new Error(err.killed ? 'tiempo de espera agotado' : err.message.split('\n')[0]));
+        let data;
+        try {
+          data = JSON.parse(stdout);
+        } catch {
+          return reject(new Error('salida de ffprobe ilegible'));
+        }
+        resolve(data);
+      });
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Scanner                                                             */
+/* ------------------------------------------------------------------ */
+
+class Scanner {
+  /**
+   * @param {object} deps { config, library, onItemsRemoved(ids) }
+   */
+  constructor({ config, library, onItemsRemoved }) {
+    this.config = config;
+    this.library = library;
+    this.onItemsRemoved = onItemsRemoved || null;
+    this.scanning = false;
+    this._pending = false;
+    this._watchers = [];
+    this._watchedRoots = new Set();
+    this._debounceTimer = null;
+    this._retryTimer = null;
+    this._stopped = false;
+    this._scanFailedPaths = new Set();
+    this._seenIds = new Map();
+    this._driveMissingCache = null;
+  }
+
+  start() {
+    this._setupWatchers();
+    this._retryTimer = setInterval(() => this._retryMissingRoots(), WATCH_RETRY_MS);
+    if (this._retryTimer.unref) this._retryTimer.unref();
+    this.requestScan();
+  }
+
+  stop() {
+    this._stopped = true;
+    clearTimeout(this._debounceTimer);
+    clearInterval(this._retryTimer);
+    for (const w of this._watchers) {
+      try { w.close(); } catch { /* already closed */ }
+    }
+    this._watchers = [];
+    this._watchedRoots.clear();
+  }
+
+  /** Fire-and-forget scan trigger. Returns false when a scan is already running. */
+  requestScan() {
+    if (this.scanning) {
+      this._pending = true;
+      return false;
+    }
+    this.scan().catch((err) => console.error(`[scanner] Error inesperado durante el escaneo: ${err.message}`));
+    return true;
+  }
+
+  async scan() {
+    if (this.scanning || this._stopped) return false;
+    this.scanning = true;
+    const startedAt = Date.now();
+    try {
+      console.log('[scanner] Escaneando la biblioteca…');
+      const candidates = await this._collectCandidates();
+      const previous = this.library.data.items;
+      const nextItems = {};
+      const toProbe = [];
+
+      for (const candidate of candidates) {
+        if (nextItems[candidate.id]) continue; // defensive: duplicate ids
+        const old = previous[candidate.id];
+        if (old && old.size === candidate.size && old.addedAt === candidate.mtimeIso &&
+            Number.isFinite(old.duration)) {
+          // Unchanged file: keep the probed metadata, refresh classification.
+          const kept = { ...old, ...candidate.fields, path: candidate.absPath, size: candidate.size, addedAt: candidate.mtimeIso };
+          delete kept.offline;
+          nextItems[candidate.id] = kept;
+        } else {
+          toProbe.push(candidate);
+        }
+      }
+
+      await this._probeAll(toProbe, nextItems);
+
+      // Items that disappeared: offline when their drive is gone or their
+      // path could not be read during this scan; dropped (with their saved
+      // progress) only when the parent listing succeeded and the file is
+      // really not there.
+      const removedIds = [];
+      let offlineCount = 0;
+      this._driveMissingCache = new Map();
+      for (const [id, old] of Object.entries(previous)) {
+        if (nextItems[id]) continue;
+        if (this._isUnderFailedPath(old.path) || this._isDriveMissing(old.path)) {
+          nextItems[id] = { ...old, offline: true };
+          offlineCount++;
+        } else {
+          removedIds.push(id);
+        }
+      }
+
+      await this.library.replaceItems(nextItems);
+      if (removedIds.length && this.onItemsRemoved) this.onItemsRemoved(removedIds);
+
+      const total = Object.keys(nextItems).length;
+      const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+      console.log(`[scanner] Escaneo completado en ${seconds} s: ${total} elementos` +
+        (offlineCount ? ` (${offlineCount} sin conexión)` : '') +
+        (removedIds.length ? `, ${removedIds.length} eliminados` : ''));
+    } catch (err) {
+      console.error(`[scanner] El escaneo falló: ${err.message}`);
+    } finally {
+      this.scanning = false;
+      this._setupWatchers();
+      if (this._pending && !this._stopped) {
+        this._pending = false;
+        setImmediate(() => this.requestScan());
+      }
+    }
+    return true;
+  }
+
+  /* ---------------- candidate collection ---------------- */
+
+  async _collectCandidates() {
+    const candidates = [];
+    this._posterCache = new Map();
+    this._scanFailedPaths = new Set(); // dirs/files that failed to read this scan
+    this._seenIds = new Map(); // id → absPath, to detect cross-root collisions
+    for (const root of this.config.mediaRoots) {
+      let entries;
+      try {
+        entries = await fsp.readdir(root, { withFileTypes: true });
+      } catch {
+        // Media root not present or unreadable (no drives / dev machine):
+        // everything below it must be flagged offline, never removed.
+        this._scanFailedPaths.add(root);
+        continue;
+      }
+      for (const entry of entries) {
+        if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+        const full = path.join(root, entry.name);
+        if (entry.isDirectory()) {
+          const categoryKey = categoryForFolder(entry.name);
+          if (categoryKey) {
+            // The media root itself acts as the drive (typical in development).
+            await this._scanCategory(root, full, categoryKey, candidates);
+          } else {
+            // A mounted drive: its top-level folders classify the content.
+            await this._scanDrive(root, full, candidates);
+          }
+        } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+          await this._addFile(root, full, this._plainFields(full, 'home', 'video'), candidates);
+        }
+      }
+    }
+    return candidates;
+  }
+
+  async _scanDrive(root, drivePath, out) {
+    let entries;
+    try {
+      entries = await fsp.readdir(drivePath, { withFileTypes: true });
+    } catch (err) {
+      console.warn(`[scanner] No se pudo leer ${drivePath}: ${err.message}`);
+      this._scanFailedPaths.add(drivePath);
+      return;
+    }
+    for (const entry of entries) {
+      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      const full = path.join(drivePath, entry.name);
+      if (entry.isDirectory()) {
+        const categoryKey = categoryForFolder(entry.name);
+        // Unknown root folders become their own collection (category = folder name).
+        await this._scanCategory(root, full, categoryKey || entry.name, out);
+      } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+        // Loose files at the drive root go to the home category.
+        await this._addFile(root, full, this._plainFields(full, 'home', 'video'), out);
+      }
+    }
+  }
+
+  async _scanCategory(root, dirPath, category, out) {
+    if (category === 'shows') {
+      await this._scanShowsRoot(root, dirPath, out);
+      return;
+    }
+    const type = category === 'movies' ? 'movie' : 'video';
+    await this._walkVideos(root, dirPath, category, type, out, 0);
+  }
+
+  async _walkVideos(root, dirPath, category, type, out, depth) {
+    if (depth > MAX_DEPTH) return;
+    let entries;
+    try {
+      entries = await fsp.readdir(dirPath, { withFileTypes: true });
+    } catch (err) {
+      console.warn(`[scanner] No se pudo leer ${dirPath}: ${err.message}`);
+      this._scanFailedPaths.add(dirPath);
+      return;
+    }
+    for (const entry of entries) {
+      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      const full = path.join(dirPath, entry.name);
+      if (entry.isDirectory()) {
+        await this._walkVideos(root, full, category, type, out, depth + 1);
+      } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+        await this._addFile(root, full, this._plainFields(full, category, type), out);
+      }
+    }
+  }
+
+  async _scanShowsRoot(root, showsDir, out) {
+    let entries;
+    try {
+      entries = await fsp.readdir(showsDir, { withFileTypes: true });
+    } catch (err) {
+      console.warn(`[scanner] No se pudo leer ${showsDir}: ${err.message}`);
+      this._scanFailedPaths.add(showsDir);
+      return;
+    }
+    for (const entry of entries) {
+      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      const full = path.join(showsDir, entry.name);
+      if (entry.isDirectory()) {
+        const { title: showTitle, year: showYear } = parseName(entry.name);
+        await this._scanShowFolder(root, full, showTitle, showYear, null, out, 0);
+      } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+        // Episode file directly under the shows root: derive the show from the name.
+        const base = path.basename(entry.name, path.extname(entry.name));
+        const tag = parseEpisodeTag(base);
+        const show = tag ? parseName(base.slice(0, tag.index)).title : parseName(base).title;
+        await this._addFile(root, full, this._episodeFields(full, show, null, null), out);
+      }
+    }
+  }
+
+  async _scanShowFolder(root, dirPath, showTitle, showYear, seasonFromFolder, out, depth) {
+    if (depth > MAX_DEPTH) return;
+    let entries;
+    try {
+      entries = await fsp.readdir(dirPath, { withFileTypes: true });
+    } catch (err) {
+      console.warn(`[scanner] No se pudo leer ${dirPath}: ${err.message}`);
+      this._scanFailedPaths.add(dirPath);
+      return;
+    }
+    for (const entry of entries) {
+      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      const full = path.join(dirPath, entry.name);
+      if (entry.isDirectory()) {
+        const season = parseSeasonFolder(entry.name);
+        await this._scanShowFolder(root, full, showTitle, showYear,
+          season !== null ? season : seasonFromFolder, out, depth + 1);
+      } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+        await this._addFile(root, full, this._episodeFields(full, showTitle, showYear, seasonFromFolder), out);
+      }
+    }
+  }
+
+  /* ---------------- item field builders ---------------- */
+
+  _plainFields(filePath, category, type) {
+    const base = path.basename(filePath, path.extname(filePath));
+    const parsed = parseName(base);
+    let year = parsed.year;
+    if (year === null && type === 'movie') {
+      // Movies often live in "Title (Year)" folders with generically named files.
+      year = parseName(path.basename(path.dirname(filePath))).year;
+    }
+    const fields = { type, title: parsed.title, category };
+    if (year !== null) fields.year = year;
+    return fields;
+  }
+
+  _episodeFields(filePath, showTitle, showYear, seasonFromFolder) {
+    const base = path.basename(filePath, path.extname(filePath));
+    const tag = parseEpisodeTag(base);
+    let season = tag ? tag.season : seasonFromFolder;
+    let episode = tag ? tag.episode : null;
+    if (episode === null) {
+      const lead = base.match(/^(\d{1,3})\b/); // "02 - Pilot.mkv"
+      if (lead) episode = parseInt(lead[1], 10);
+    }
+    if (season === null && episode !== null) season = seasonFromFolder !== null ? seasonFromFolder : 1;
+
+    let title = '';
+    let year = null;
+    if (tag) {
+      const after = parseName(base.slice(tag.index + tag.length));
+      title = after.title;
+      year = after.year;
+      // parseName falls back to the raw text when everything was junk.
+      if (!base.slice(tag.index + tag.length).trim()) title = '';
+    } else {
+      const parsed = parseName(base);
+      title = parsed.title;
+      year = parsed.year;
+    }
+    if (!title) title = episode !== null ? `Episodio ${episode}` : parseName(base).title;
+
+    const show = showTitle || parseName(base).title;
+    const fields = { type: 'episode', title, category: 'shows', show };
+    if (season !== null) fields.season = season;
+    if (episode !== null) fields.episode = episode;
+    if (year !== null) fields.year = year;
+    else if (showYear !== null && showYear !== undefined) fields.year = showYear;
+    return fields;
+  }
+
+  async _addFile(root, absPath, fields, out) {
+    let stat;
+    try {
+      stat = await fsp.stat(absPath);
+    } catch (err) {
+      console.warn(`[scanner] No se pudo leer ${absPath}: ${err.message}`);
+      this._scanFailedPaths.add(absPath);
+      return;
+    }
+    if (!stat.isFile() || stat.size === 0) return;
+    const relPath = path.relative(root, absPath);
+
+    // Contract id: sha1(relative path). With several media roots two files
+    // may share a relative path; disambiguate the collider with its root so
+    // neither item silently vanishes from the library.
+    let id = hashId(relPath);
+    const clash = this._seenIds.get(id);
+    if (clash !== undefined && clash !== absPath) {
+      id = hashId(`${root}:${relPath}`);
+      console.warn(`[scanner] Colisión de id entre ${clash} y ${absPath}; se usa un id alternativo para el segundo`);
+    }
+    this._seenIds.set(id, absPath);
+
+    fields.hasPoster = await this._hasPosterNear(root, absPath);
+    out.push({
+      id,
+      absPath,
+      relPath,
+      size: stat.size,
+      mtimeIso: new Date(stat.mtimeMs).toISOString(),
+      fields
+    });
+  }
+
+  async _hasPosterNear(root, filePath) {
+    const dir = path.dirname(filePath);
+    if (await this._dirHasPoster(dir)) return true;
+    const parent = path.dirname(dir);
+    if (parent !== dir && (parent === root || parent.startsWith(root + path.sep))) {
+      return this._dirHasPoster(parent);
+    }
+    return false;
+  }
+
+  async _dirHasPoster(dir) {
+    if (this._posterCache.has(dir)) return this._posterCache.get(dir);
+    let found = false;
+    try {
+      const names = await fsp.readdir(dir);
+      found = names.some((name) => POSTER_NAMES.has(name.toLowerCase()));
+    } catch { /* unreadable dir: no poster */ }
+    this._posterCache.set(dir, found);
+    return found;
+  }
+
+  /* ---------------- probing ---------------- */
+
+  async _probeAll(candidates, nextItems) {
+    if (!candidates.length) return;
+    console.log(`[scanner] Analizando ${candidates.length} archivos con ffprobe…`);
+    let index = 0;
+    const worker = async () => {
+      while (index < candidates.length) {
+        const candidate = candidates[index++];
+        try {
+          nextItems[candidate.id] = await this._probeOne(candidate);
+        } catch (err) {
+          console.warn(`[scanner] ffprobe falló en ${candidate.absPath}: ${err.message} (archivo omitido)`);
+          // A previously indexed item must survive a failed probe as
+          // offline:true instead of being dropped with its progress.
+          this._scanFailedPaths.add(candidate.absPath);
+        }
+      }
+    };
+    const workers = [];
+    for (let i = 0; i < Math.min(PROBE_CONCURRENCY, candidates.length); i++) workers.push(worker());
+    await Promise.all(workers);
+  }
+
+  async _probeOne(candidate) {
+    const data = await ffprobe(candidate.absPath);
+    const streams = Array.isArray(data.streams) ? data.streams : [];
+    const format = data.format || {};
+    const video = streams.find((s) => s.codec_type === 'video' &&
+      !(s.disposition && s.disposition.attached_pic));
+    const audio = streams.find((s) => s.codec_type === 'audio');
+    if (!video && !audio) throw new Error('sin pistas de audio ni vídeo');
+
+    const duration = parseFloat(format.duration) ||
+      (video && parseFloat(video.duration)) || (audio && parseFloat(audio.duration)) || 0;
+
+    const item = {
+      id: candidate.id,
+      ...candidate.fields,
+      path: candidate.absPath,
+      size: candidate.size,
+      duration: Math.round(duration * 10) / 10,
+      container: normalizeContainer(candidate.absPath, format.format_name),
+      addedAt: candidate.mtimeIso
+    };
+    if (video) {
+      item.width = video.width || undefined;
+      item.height = video.height || undefined;
+      item.vcodec = video.codec_name || undefined;
+    }
+    if (audio) item.acodec = audio.codec_name || undefined;
+    return item;
+  }
+
+  /* ---------------- offline detection ---------------- */
+
+  /** True when itemPath is (or lives under) a path that failed to read during this scan. */
+  _isUnderFailedPath(itemPath) {
+    if (!this._scanFailedPaths || !this._scanFailedPaths.size) return false;
+    for (const failed of this._scanFailedPaths) {
+      if (itemPath === failed || itemPath.startsWith(failed + path.sep)) return true;
+    }
+    return false;
+  }
+
+  _isDriveMissing(itemPath) {
+    for (const root of this.config.mediaRoots) {
+      if (!itemPath.startsWith(root + path.sep)) continue;
+      const firstSegment = itemPath.slice(root.length + 1).split(path.sep)[0];
+      // The drive (or dev category folder) directly under the media root;
+      // loose files at the root itself use the root as their "drive".
+      const drivePath = path.join(root, firstSegment);
+      const probe = drivePath === itemPath ? root : drivePath;
+      if (this._driveMissingCache && this._driveMissingCache.has(probe)) {
+        return this._driveMissingCache.get(probe);
+      }
+      // An unreadable or empty directory counts as an absent drive: a dying
+      // disk giving I/O errors or a stale mountpoint left behind by
+      // "umount -l" must mark items offline, never delete them.
+      let missing;
+      try {
+        missing = fs.readdirSync(probe).length === 0;
+      } catch {
+        missing = true;
+      }
+      if (this._driveMissingCache) this._driveMissingCache.set(probe, missing);
+      return missing;
+    }
+    return true; // not under any configured root: treat as offline
+  }
+
+  /* ---------------- watchers ---------------- */
+
+  _setupWatchers() {
+    if (this._stopped) return;
+    for (const w of this._watchers) {
+      try { w.close(); } catch { /* already closed */ }
+    }
+    this._watchers = [];
+    this._watchedRoots.clear();
+    for (const root of this.config.mediaRoots) {
+      try {
+        const watcher = fs.watch(root, () => this._onFsEvent());
+        watcher.on('error', () => {
+          try { watcher.close(); } catch { /* noop */ }
+          this._watchedRoots.delete(root);
+        });
+        this._watchers.push(watcher);
+        this._watchedRoots.add(root);
+      } catch { /* root does not exist yet; the retry timer handles it */ }
+    }
+  }
+
+  _onFsEvent() {
+    if (this._stopped) return;
+    clearTimeout(this._debounceTimer);
+    this._debounceTimer = setTimeout(() => this.requestScan(), WATCH_DEBOUNCE_MS);
+  }
+
+  _retryMissingRoots() {
+    if (this._stopped || this.scanning) return;
+    for (const root of this.config.mediaRoots) {
+      if (!this._watchedRoots.has(root) && fs.existsSync(root)) {
+        this.requestScan(); // scan() re-establishes watchers when it finishes
+        return;
+      }
+    }
+  }
+}
+
+module.exports = { Scanner, parseName, parseEpisodeTag, slugify, normalizeText, hashId, VIDEO_EXTENSIONS };

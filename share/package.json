@@ -1,0 +1,25 @@
+{
+  "name": "homeflix-mesh",
+  "version": "1.0.0",
+  "description": "HomeFlix Mesh — streaming P2P descentralizado para compartir tu biblioteca entre nodos de confianza",
+  "private": true,
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node test/e2e.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "bittorrent-dht": "10.0.7",
+    "create-torrent": "5.0.9",
+    "parse-torrent": "7.1.3",
+    "peerflix": "0.39.0",
+    "torrent-stream": "1.0.3"
+  },
+  "devDependencies": {
+    "bittorrent-tracker": "7.7.0"
+  },
+  "license": "MIT"
+}

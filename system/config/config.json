@@ -1,0 +1,16 @@
+{
+  "port": 80,
+  "mediaRoots": ["/media/homeflix"],
+  "dataDir": "/var/lib/homeflix",
+  "serverName": "HomeFlix",
+  "transcode": {
+    "maxHeight": 1080,
+    "videoBitrate": "4M",
+    "audioBitrate": "160k",
+    "encoder": "auto"
+  },
+  "mesh": {
+    "enabled": true,
+    "url": "http://127.0.0.1:8100"
+  }
+}

@@ -1,0 +1,5 @@
+# HomeFlix - automount of USB media partitions.
+# Matches filesystem-bearing partitions on USB-attached disks (sda1, sdb2, ...)
+# and pulls in the per-device mount unit. SUBSYSTEMS=="usb" restricts the match
+# to devices hanging off the USB bus, so internal/SD-card storage is ignored.
+ACTION=="add|change", SUBSYSTEM=="block", KERNEL=="sd[a-z][0-9]|sd[a-z][a-z][0-9]", SUBSYSTEMS=="usb", ENV{ID_FS_USAGE}=="filesystem", TAG+="systemd", ENV{SYSTEMD_WANTS}+="homeflix-usbmount@%k.service"

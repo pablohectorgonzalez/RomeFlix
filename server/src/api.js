@@ -1,0 +1,433 @@
+'use strict';
+
+// REST API under /api/*. Every error response is JSON: { "error": "mensaje" }.
+// Item ids are always resolved through the in-memory library index — client
+// supplied paths are never touched.
+
+const fs = require('fs');
+const fsp = fs.promises;
+const path = require('path');
+const express = require('express');
+const { HttpError } = require('./profiles');
+const { slugify, normalizeText } = require('./scanner');
+const streaming = require('./streaming');
+const thumbnails = require('./thumbnails');
+const { MeshClient, MESH_ID_RE, parseMeshId } = require('./mesh');
+
+const ID_RE = /^[a-f0-9]{12}$/;
+const SLUG_RE = /^[a-z0-9-]+$/;
+const RECENT_LIMIT = 20;
+const SEARCH_LIMIT = 100;
+
+const ES_COLLATOR = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
+
+function createApiRouter({ config, library, profiles, scanner, version }) {
+  const router = express.Router();
+  router.use(express.json({ limit: '1mb' }));
+
+  // HTTP client / reverse proxy for the HomeFlix Mesh companion. A single
+  // instance lives for the router's lifetime so its catalog cache is shared.
+  const mesh = new MeshClient(config);
+
+  // Wrap async handlers so rejections reach the error middleware.
+  const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+  function getItemOr404(rawId) {
+    const id = String(rawId || '');
+    if (!ID_RE.test(id)) throw new HttpError(400, 'Identificador inválido');
+    const item = library.getItem(id);
+    if (!item) throw new HttpError(404, 'Elemento no encontrado');
+    return item;
+  }
+
+  function toSummary(item, progressEntry) {
+    const summary = {
+      id: item.id,
+      type: item.type,
+      title: item.title,
+      year: item.year ?? null,
+      duration: item.duration ?? null,
+      category: item.category
+    };
+    if (item.show) {
+      summary.show = item.show;
+      summary.season = item.season ?? null;
+      summary.episode = item.episode ?? null;
+    }
+    if (progressEntry) {
+      summary.progress = { position: progressEntry.position, duration: progressEntry.duration };
+    }
+    return summary;
+  }
+
+  // ItemSummary for a remote (mesh) catalog entry. Same shape as toSummary
+  // plus the extra `nodeName` (and `node8`) that identify the origin node. An
+  // optional progress entry attaches the same `progress` field local summaries
+  // carry, so remote items render a resume bar in the "Seguir viendo" row.
+  function meshSummary(entry, progressEntry) {
+    const summary = {
+      id: entry.id,
+      type: entry.type,
+      title: entry.title,
+      year: entry.year ?? null,
+      duration: entry.duration ?? null,
+      category: 'mesh',
+      node8: entry.node8,
+      nodeName: entry.nodeName,
+      hasThumb: !!entry.hasThumb
+    };
+    if (entry.show) {
+      summary.show = entry.show;
+      summary.season = entry.season ?? null;
+      summary.episode = entry.episode ?? null;
+    }
+    if (progressEntry) {
+      summary.progress = { position: progressEntry.position, duration: progressEntry.duration };
+    }
+    return summary;
+  }
+
+  /* ---------------- status & scan ---------------- */
+
+  async function listDrives() {
+    const drives = [];
+    const seen = new Set();
+    for (const root of config.mediaRoots) {
+      let entries;
+      try {
+        entries = await fsp.readdir(root, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+        const drivePath = path.join(root, entry.name);
+        if (seen.has(drivePath)) continue;
+        seen.add(drivePath);
+        const drive = { path: drivePath, label: entry.name, totalBytes: 0, freeBytes: 0 };
+        if (typeof fsp.statfs === 'function') {
+          try {
+            const stats = await fsp.statfs(drivePath);
+            drive.totalBytes = stats.bsize * stats.blocks;
+            drive.freeBytes = stats.bsize * stats.bavail;
+          } catch { /* unreadable mount: report zeros */ }
+        }
+        drives.push(drive);
+      }
+    }
+    return drives;
+  }
+
+  router.get('/status', wrap(async (req, res) => {
+    res.json({
+      name: config.serverName,
+      version,
+      mode: 'normal',
+      scanning: scanner.scanning,
+      drives: await listDrives(),
+      itemCount: library.onlineItems().length
+    });
+  }));
+
+  router.post('/scan', (req, res) => {
+    const started = scanner.requestScan();
+    res.status(202).json({ started });
+  });
+
+  /* ---------------- library rows ---------------- */
+
+  function groupShows(items) {
+    const bySlug = new Map();
+    for (const item of items) {
+      if (item.type !== 'episode' || !item.show) continue;
+      const slug = slugify(item.show);
+      if (!bySlug.has(slug)) bySlug.set(slug, { slug, title: item.show, episodes: [] });
+      bySlug.get(slug).episodes.push(item);
+    }
+    return bySlug;
+  }
+
+  router.get('/library', wrap(async (req, res) => {
+    const items = library.onlineItems();
+    const rows = [];
+
+    const profileId = typeof req.query.profile === 'string' ? req.query.profile : '';
+    const progressMap = profileId && profiles.get(profileId) ? profiles.getProgress(profileId) : {};
+    const summarize = (item) => toSummary(item, progressMap[item.id]);
+
+    // Remote (mesh) catalog, fetched once and reused for both resolving remote
+    // entries in "Seguir viendo" and building the "Compartido en la red" row.
+    // getCatalog degrades to [] internally, so a down/slow mesh just yields no
+    // remote items and never breaks /api/library.
+    let meshEntries = [];
+    if (mesh.enabled) {
+      try {
+        meshEntries = (await mesh.getCatalog())
+          .filter((entry) => entry && typeof entry.id === 'string' && MESH_ID_RE.test(entry.id));
+      } catch (err) {
+        console.warn(`[mesh] No se pudo obtener el catálogo de la malla: ${err.message}`);
+        meshEntries = [];
+      }
+    }
+    const meshById = new Map(meshEntries.map((entry) => [entry.id, entry]));
+
+    // Seguir viendo: items with saved progress, most recently watched first.
+    // Local ids resolve through the library index; remote (mesh) ids resolve
+    // through the mesh catalog. Entries that no longer resolve (offline disk,
+    // unsubscribed peer, mesh down) are simply dropped.
+    const continueItems = Object.entries(progressMap)
+      .map(([itemId, entry]) => {
+        if (MESH_ID_RE.test(itemId)) {
+          const remote = meshById.get(itemId);
+          return remote ? { summary: meshSummary(remote, entry), entry } : null;
+        }
+        const item = library.getItem(itemId);
+        return item && !item.offline ? { summary: summarize(item), entry } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => String(b.entry.updatedAt || '').localeCompare(String(a.entry.updatedAt || '')))
+      .map(({ summary }) => summary);
+    if (continueItems.length) rows.push({ key: 'continue', title: 'Seguir viendo', items: continueItems });
+
+    // Añadido recientemente.
+    const recent = [...items]
+      .sort((a, b) => String(b.addedAt || '').localeCompare(String(a.addedAt || '')))
+      .slice(0, RECENT_LIMIT)
+      .map(summarize);
+    if (recent.length) rows.push({ key: 'recent', title: 'Añadido recientemente', items: recent });
+
+    // Películas.
+    const movies = items.filter((i) => i.type === 'movie')
+      .sort((a, b) => ES_COLLATOR.compare(a.title, b.title))
+      .map(summarize);
+    if (movies.length) rows.push({ key: 'movies', title: 'Películas', items: movies });
+
+    // Series: one card per show.
+    const showCards = [...groupShows(items).values()]
+      .map((group) => ({
+        id: `show:${group.slug}`,
+        type: 'show',
+        title: group.title,
+        itemCount: group.episodes.length
+      }))
+      .sort((a, b) => ES_COLLATOR.compare(a.title, b.title));
+    if (showCards.length) rows.push({ key: 'shows', title: 'Series', items: showCards });
+
+    // Videos familiares.
+    const home = items.filter((i) => i.category === 'home')
+      .sort((a, b) => ES_COLLATOR.compare(a.title, b.title))
+      .map(summarize);
+    if (home.length) rows.push({ key: 'home', title: 'Videos familiares', items: home });
+
+    // Extra collections: any category beyond the canonical three.
+    const collections = new Map();
+    for (const item of items) {
+      if (['movies', 'shows', 'home'].includes(item.category)) continue;
+      if (!collections.has(item.category)) collections.set(item.category, []);
+      collections.get(item.category).push(item);
+    }
+    for (const name of [...collections.keys()].sort((a, b) => ES_COLLATOR.compare(a, b))) {
+      rows.push({
+        key: `col-${slugify(name)}`,
+        title: name,
+        items: collections.get(name)
+          .sort((a, b) => ES_COLLATOR.compare(a.title, b.title))
+          .map(summarize)
+      });
+    }
+
+    // Compartido en la red: appended last, reusing the catalog fetched above.
+    // Only rendered when the mesh is enabled and Share actually returned items.
+    if (meshEntries.length) {
+      rows.push({
+        key: 'mesh',
+        title: 'Compartido en la red',
+        items: meshEntries.map((entry) => meshSummary(entry, progressMap[entry.id]))
+      });
+    }
+
+    res.json({ rows });
+  }));
+
+  /* ---------------- items, shows, search ---------------- */
+
+  router.get('/items/:id', wrap(async (req, res) => {
+    const rawId = String(req.params.id || '');
+    if (MESH_ID_RE.test(rawId)) {
+      const { node8, shareId } = parseMeshId(rawId);
+      const meta = await mesh.getItem(node8, shareId);
+      if (!meta) throw new HttpError(404, 'Elemento de la red no encontrado');
+      const profileId = typeof req.query.profile === 'string' ? req.query.profile : '';
+      if (profileId && profiles.get(profileId)) {
+        const entry = profiles.getProgress(profileId)[rawId];
+        if (entry) meta.resumePosition = entry.position;
+      }
+      return res.json(meta);
+    }
+    const item = getItemOr404(rawId);
+    const response = { ...item };
+    const profileId = typeof req.query.profile === 'string' ? req.query.profile : '';
+    if (profileId && profiles.get(profileId)) {
+      const entry = profiles.getProgress(profileId)[item.id];
+      if (entry) response.resumePosition = entry.position;
+    }
+    res.json(response);
+  }));
+
+  router.get('/shows/:slug', (req, res) => {
+    const slug = String(req.params.slug || '');
+    if (!SLUG_RE.test(slug)) throw new HttpError(400, 'Identificador de serie inválido');
+    const group = groupShows(library.onlineItems()).get(slug);
+    if (!group) throw new HttpError(404, 'Serie no encontrada');
+
+    const bySeason = new Map();
+    for (const episode of group.episodes) {
+      const season = Number.isFinite(episode.season) ? episode.season : 1;
+      if (!bySeason.has(season)) bySeason.set(season, []);
+      bySeason.get(season).push(episode);
+    }
+    const seasons = [...bySeason.keys()].sort((a, b) => a - b).map((season) => ({
+      season,
+      episodes: bySeason.get(season).sort((a, b) => {
+        const ea = Number.isFinite(a.episode) ? a.episode : Number.MAX_SAFE_INTEGER;
+        const eb = Number.isFinite(b.episode) ? b.episode : Number.MAX_SAFE_INTEGER;
+        return ea - eb || ES_COLLATOR.compare(a.title, b.title);
+      })
+    }));
+    res.json({ title: group.title, seasons });
+  });
+
+  router.get('/search', (req, res) => {
+    const query = normalizeText(String(req.query.q || '').trim());
+    if (!query) return res.json({ items: [] });
+    const matches = library.onlineItems()
+      .filter((item) => normalizeText(item.title).includes(query) ||
+        (item.show && normalizeText(item.show).includes(query)))
+      .sort((a, b) => ES_COLLATOR.compare(a.title, b.title))
+      .slice(0, SEARCH_LIMIT)
+      .map((item) => toSummary(item));
+    res.json({ items: matches });
+  });
+
+  /* ---------------- media: stream, thumb, poster ---------------- */
+
+  router.get('/stream/:id', wrap(async (req, res) => {
+    const rawId = String(req.params.id || '');
+    if (MESH_ID_RE.test(rawId)) {
+      const { node8, shareId } = parseMeshId(rawId);
+      return mesh.proxyStream(req, res, node8, shareId);
+    }
+    const item = getItemOr404(rawId);
+    await streaming.handleStream(req, res, item, config);
+  }));
+
+  router.get('/thumb/:id.jpg', wrap(async (req, res) => {
+    const rawId = String(req.params.id || '');
+    if (MESH_ID_RE.test(rawId)) {
+      const { node8, shareId } = parseMeshId(rawId);
+      return mesh.proxyThumb(req, res, node8, shareId);
+    }
+    const item = getItemOr404(rawId);
+    let file;
+    try {
+      file = await thumbnails.ensureThumb(item, config.dataDir);
+    } catch (err) {
+      console.warn(`[thumbnails] No se pudo generar la miniatura de ${item.path}: ${err.message}`);
+      throw new HttpError(404, 'No se pudo generar la miniatura');
+    }
+    res.set('Cache-Control', 'public, max-age=86400');
+    res.sendFile(file);
+  }));
+
+  router.get('/poster/:id.jpg', wrap(async (req, res) => {
+    const rawId = String(req.params.id || '');
+    if (MESH_ID_RE.test(rawId)) {
+      // Remote items have no local poster; reuse the catalog thumbnail.
+      const { node8, shareId } = parseMeshId(rawId);
+      return mesh.proxyThumb(req, res, node8, shareId);
+    }
+    const item = getItemOr404(rawId);
+    const poster = item.offline ? null : await thumbnails.findPoster(item);
+    if (!poster) return res.redirect(302, `/api/thumb/${item.id}.jpg`);
+    res.set('Cache-Control', 'public, max-age=86400');
+    res.sendFile(poster);
+  }));
+
+  /* ---------------- mesh management proxy ---------------- */
+
+  // Same-origin gateway so the web can administer the mesh (identity, shares,
+  // peers, status, catalog) through HomeFlix. Strict allowlist inside
+  // MeshClient — never an open proxy.
+  router.all('/mesh/*', wrap((req, res) => mesh.proxyManagement(req, res)));
+
+  /* ---------------- profiles ---------------- */
+
+  router.get('/profiles', (req, res) => {
+    res.json({ profiles: profiles.list() });
+  });
+
+  router.post('/profiles', (req, res) => {
+    const body = req.body || {};
+    const profile = profiles.create(body.name, body.avatar);
+    res.status(201).json(profile);
+  });
+
+  router.delete('/profiles/:id', (req, res) => {
+    if (!profiles.remove(String(req.params.id || ''))) {
+      throw new HttpError(404, 'Perfil no encontrado');
+    }
+    res.json({ ok: true });
+  });
+
+  /* ---------------- progress ---------------- */
+
+  router.get('/progress', (req, res) => {
+    const profileId = typeof req.query.profile === 'string' ? req.query.profile : '';
+    if (!profileId) throw new HttpError(400, 'Falta el parámetro profile');
+    res.json(profiles.getProgress(profileId));
+  });
+
+  router.post('/progress', (req, res) => {
+    const body = req.body || {};
+    const profileId = typeof body.profile === 'string' ? body.profile : '';
+    const itemId = typeof body.item === 'string' ? body.item : '';
+    if (!profileId) throw new HttpError(400, 'Falta el perfil');
+    const isMesh = MESH_ID_RE.test(itemId);
+    if (!isMesh && !ID_RE.test(itemId)) throw new HttpError(400, 'Identificador de elemento inválido');
+    // Remote (mesh) items are not in the local library index; their existence is
+    // vouched for by the trusted Share companion, so only the id shape is
+    // checked. Persisting their progress lets mesh titles be resumed and show
+    // up in "Seguir viendo" just like local ones.
+    if (!isMesh && !library.getItem(itemId)) throw new HttpError(404, 'Elemento no encontrado');
+    profiles.setProgress(profileId, itemId, Number(body.position), Number(body.duration));
+    res.json({ ok: true });
+  });
+
+  /* ---------------- fallthrough & errors ---------------- */
+
+  router.use((req, res) => {
+    res.status(404).json({ error: 'Ruta de API no encontrada' });
+  });
+
+  // eslint-disable-next-line no-unused-vars
+  router.use((err, req, res, next) => {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Cuerpo JSON inválido' });
+    // Other body-parser client errors (entity.too.large → 413,
+    // charset.unsupported, aborted body…) carry a 4xx status: honour it
+    // instead of logging a spurious internal error with a stack trace.
+    if (Number.isInteger(err.status) && err.status >= 400 && err.status < 500) {
+      return res.status(err.status).json({ error: 'Cuerpo de la petición inválido o demasiado grande' });
+    }
+    console.error('[api] Error no controlado:', err);
+    res.status(500).json({ error: 'Error interno del servidor' });
+  });
+
+  return router;
+}
+
+module.exports = { createApiRouter };
