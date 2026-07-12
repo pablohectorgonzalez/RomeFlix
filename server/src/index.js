@@ -12,6 +12,8 @@ const { Library } = require('./library');
 const { ProfileStore } = require('./profiles');
 const { Scanner } = require('./scanner');
 const { createApiRouter } = require('./api');
+const { MetadataCache, MetaState, TmdbProvider, JikanProvider, AniListProvider } = require('./metadata');
+const { Enricher } = require('./enricher');
 const streaming = require('./streaming');
 const thumbnails = require('./thumbnails');
 const pkg = require('../package.json');
@@ -28,6 +30,15 @@ function main() {
       process.exit(1);
     }
   }
+  // Art caches (TMDB metadata) are opt-in: their creation must NOT be a hard boot
+  // precondition — a full/locked dataDir should still serve the existing library.
+  for (const dir of [path.join(config.dataDir, 'posters'), path.join(config.dataDir, 'backdrops')]) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch (err) {
+      console.warn(`[server] Aviso: no se pudo crear ${dir} (metadatos sin arte en caché): ${err.message}`);
+    }
+  }
 
   const library = new Library(path.join(config.dataDir, 'library.json'));
   library.load();
@@ -35,10 +46,35 @@ function main() {
   const profiles = new ProfileStore(config.dataDir);
   profiles.load();
 
+  // Metadata / TMDB enrichment (offline-first: no-op without a key or when disabled).
+  const cache = new MetadataCache(path.join(config.dataDir, 'metadata.json'));
+  const metaState = new MetaState(path.join(config.dataDir, 'metadata-state.json'));
+  const providerOpts = {
+    language: config.metadata.language,
+    posterSize: config.metadata.posterSize,
+    backdropSize: config.metadata.backdropSize,
+    cache,
+    cacheTtlDays: config.metadata.cacheTtlDays
+  };
+  let provider;
+  if (config.metadata.provider === 'jikan') provider = new JikanProvider(providerOpts);
+  else if (config.metadata.provider === 'anilist') provider = new AniListProvider(providerOpts);
+  else provider = new TmdbProvider({ apiKey: config.metadata.tmdbApiKey, ...providerOpts });
+  const enricher = new Enricher({
+    library,
+    cache,
+    provider,
+    state: metaState,
+    config,
+    dataDir: config.dataDir,
+    streaming
+  });
+
   const scanner = new Scanner({
     config,
     library,
-    onItemsRemoved: (ids) => ids.forEach((id) => profiles.removeItemEverywhere(id))
+    onItemsRemoved: (ids) => ids.forEach((id) => profiles.removeItemEverywhere(id)),
+    enricher
   });
 
   // Resolve the h264 encoder once at startup and cache the result.
@@ -49,7 +85,7 @@ function main() {
   const app = express();
   app.disable('x-powered-by');
 
-  app.use('/api', createApiRouter({ config, library, profiles, scanner, version: pkg.version }));
+  app.use('/api', createApiRouter({ config, library, profiles, scanner, enricher, metaState, version: pkg.version }));
 
   // Static SPA. express.static resolves paths safely (no traversal).
   const webDir = path.resolve(__dirname, '..', '..', 'web');
@@ -102,6 +138,7 @@ function main() {
     shuttingDown = true;
     console.log(`[server] Señal ${signal} recibida; cerrando…`);
     scanner.stop();
+    enricher.stop();
     streaming.killAllProcesses();
     thumbnails.killAllProcesses();
     server.close(() => process.exit(0));

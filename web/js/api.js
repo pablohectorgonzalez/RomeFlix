@@ -85,6 +85,40 @@ export const api = {
       body: JSON.stringify({ profile: profileId, item: itemId, position, duration }),
     });
   },
+
+  /* ---------------- metadata / TMDB ---------------- */
+
+  // Candidate matches for the "wrong match?" picker. Returns { candidates: [...] }.
+  matches(id, query) {
+    return request(`/api/items/${encodeURIComponent(id)}/matches?q=${encodeURIComponent(query || '')}`);
+  },
+
+  // Assign, lock or clear an item's metadata. body: { tmdbId, type, clear, lock }.
+  setMetadata(id, body) {
+    return request(`/api/items/${encodeURIComponent(id)}/metadata`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body || {}),
+    });
+  },
+
+  // Kick off a background enrichment pass. body: { id?, force? }.
+  refreshMetadata(body) {
+    return request('/api/metadata/refresh', {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(body || {}),
+    });
+  },
+
+  // Turn the metadata feature on/off for this server (session override).
+  setMetaEnabled(enabled) {
+    return request('/api/metadata/enabled', {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ enabled: !!enabled }),
+    });
+  },
 };
 
 /**
@@ -187,6 +221,10 @@ export function thumbUrl(id) {
 
 export function posterUrl(id) {
   return `/api/poster/${encodeURIComponent(id)}.jpg`;
+}
+
+export function backdropUrl(id) {
+  return `/api/backdrop/${encodeURIComponent(id)}.jpg`;
 }
 
 export function streamUrl(id, { start = 0, quality = 'auto' } = {}) {

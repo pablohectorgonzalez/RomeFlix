@@ -21,7 +21,7 @@ const SEARCH_LIMIT = 100;
 
 const ES_COLLATOR = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
 
-function createApiRouter({ config, library, profiles, scanner, version }) {
+function createApiRouter({ config, library, profiles, scanner, version, enricher, metaState }) {
   const router = express.Router();
   router.use(express.json({ limit: '1mb' }));
 
@@ -53,6 +53,17 @@ function createApiRouter({ config, library, profiles, scanner, version }) {
       summary.show = item.show;
       summary.season = item.season ?? null;
       summary.episode = item.episode ?? null;
+    }
+    // Additive TMDB projection: only surface enrichment for a confirmed match,
+    // and never assume the shape of a meta that may be absent or partial.
+    if (item.meta && item.meta.status === 'ok') {
+      const meta = item.meta;
+      summary.metaTitle = meta.title || item.title;
+      summary.metaYear = meta.year ?? null;
+      summary.tmdbRating = meta.tmdbRating ?? null;
+      summary.metaSource = meta.source || 'tmdb';
+      summary.genres = Array.isArray(meta.genres) ? meta.genres.slice(0, 2) : [];
+      summary.hasArt = !!meta.poster;
     }
     if (progressEntry) {
       summary.progress = { position: progressEntry.position, duration: progressEntry.duration };
@@ -125,7 +136,13 @@ function createApiRouter({ config, library, profiles, scanner, version }) {
       mode: 'normal',
       scanning: scanner.scanning,
       drives: await listDrives(),
-      itemCount: library.onlineItems().length
+      itemCount: library.onlineItems().length,
+      metadata: {
+        enabled: !!(enricher && enricher.isEnabled()),
+        provider: config.metadata && config.metadata.provider,
+        hasKey: !!(config.metadata && config.metadata.tmdbApiKey),
+        state: metaState ? metaState.get() : null
+      }
     });
   }));
 
@@ -145,6 +162,42 @@ function createApiRouter({ config, library, profiles, scanner, version }) {
       bySlug.get(slug).episodes.push(item);
     }
     return bySlug;
+  }
+
+  // Assemble a series-level meta from the enriched episodes of a show. Episode
+  // metas carry series-level fields (title/genres/seriesTmdbId) alongside the
+  // per-episode ones, so we pick a representative confirmed match and note which
+  // episode ids actually hold downloaded poster/backdrop art (art is keyed per
+  // item id). Returns null when nothing in the show has an 'ok' match, so the
+  // response simply omits meta and everything behaves exactly as before.
+  function seriesMeta(episodes) {
+    let best = null;
+    let posterItemId = null;
+    let backdropItemId = null;
+    for (const ep of episodes) {
+      const meta = ep.meta;
+      if (!meta || meta.status !== 'ok') continue;
+      if (!best || (!best.seriesTmdbId && meta.seriesTmdbId)) best = meta;
+      if (!posterItemId && meta.poster) posterItemId = ep.id;
+      if (!backdropItemId && meta.backdrop) backdropItemId = ep.id;
+    }
+    if (!best) return null;
+    return {
+      source: best.source || 'tmdb',
+      status: 'ok',
+      seriesTmdbId: best.seriesTmdbId || best.tmdbId || null,
+      tmdbId: best.seriesTmdbId || best.tmdbId || null,
+      imdbId: best.imdbId || null,
+      title: best.title || '',
+      year: best.year ?? null,
+      overview: best.overview || '',
+      genres: Array.isArray(best.genres) ? best.genres : [],
+      tmdbRating: best.tmdbRating ?? null,
+      poster: !!posterItemId,
+      backdrop: !!backdropItemId,
+      posterItemId,
+      backdropItemId
+    };
   }
 
   router.get('/library', wrap(async (req, res) => {
@@ -208,7 +261,8 @@ function createApiRouter({ config, library, profiles, scanner, version }) {
         id: `show:${group.slug}`,
         type: 'show',
         title: group.title,
-        itemCount: group.episodes.length
+        itemCount: group.episodes.length,
+        meta: seriesMeta(group.episodes) || undefined
       }))
       .sort((a, b) => ES_COLLATOR.compare(a.title, b.title));
     if (showCards.length) rows.push({ key: 'shows', title: 'Series', items: showCards });
@@ -286,27 +340,43 @@ function createApiRouter({ config, library, profiles, scanner, version }) {
       if (!bySeason.has(season)) bySeason.set(season, []);
       bySeason.get(season).push(episode);
     }
-    const seasons = [...bySeason.keys()].sort((a, b) => a - b).map((season) => ({
-      season,
-      episodes: bySeason.get(season).sort((a, b) => {
+    const seasons = [...bySeason.keys()].sort((a, b) => a - b).map((season) => {
+      const episodes = bySeason.get(season).sort((a, b) => {
         const ea = Number.isFinite(a.episode) ? a.episode : Number.MAX_SAFE_INTEGER;
         const eb = Number.isFinite(b.episode) ? b.episode : Number.MAX_SAFE_INTEGER;
         return ea - eb || ES_COLLATOR.compare(a.title, b.title);
-      })
-    }));
-    res.json({ title: group.title, seasons });
+      });
+      // Named-season label (e.g. "1st Stage") taken from the first episode that
+      // carries one; absent for classic Season-N libraries (UI falls back).
+      const named = episodes.find((e) => e.seasonName);
+      return { season, ...(named ? { seasonName: named.seasonName } : {}), episodes };
+    });
+    const meta = seriesMeta(group.episodes);
+    res.json({ title: group.title, seasons, ...(meta ? { meta } : {}) });
   });
 
   router.get('/search', (req, res) => {
     const query = normalizeText(String(req.query.q || '').trim());
     if (!query) return res.json({ items: [] });
-    const matches = library.onlineItems()
+    const matched = library.onlineItems()
       .filter((item) => normalizeText(item.title).includes(query) ||
-        (item.show && normalizeText(item.show).includes(query)))
+        (item.show && normalizeText(item.show).includes(query)));
+    // Collapse episode matches into one card per show (with series-level meta so
+    // the card can show a poster/rating); everything else passes through as-is.
+    const showCards = [...groupShows(matched).values()].map((g) => ({
+      id: `show:${g.slug}`,
+      type: 'show',
+      title: g.title,
+      itemCount: g.episodes.length,
+      meta: seriesMeta(g.episodes) || undefined
+    }));
+    const others = matched
+      .filter((i) => i.type !== 'episode' || !i.show)
+      .map((i) => toSummary(i));
+    const items = [...showCards, ...others]
       .sort((a, b) => ES_COLLATOR.compare(a.title, b.title))
-      .slice(0, SEARCH_LIMIT)
-      .map((item) => toSummary(item));
-    res.json({ items: matches });
+      .slice(0, SEARCH_LIMIT);
+    res.json({ items });
   });
 
   /* ---------------- media: stream, thumb, poster ---------------- */
@@ -347,10 +417,42 @@ function createApiRouter({ config, library, profiles, scanner, version }) {
       return mesh.proxyThumb(req, res, node8, shareId);
     }
     const item = getItemOr404(rawId);
+    // Precedence: a user-provided poster.jpg/folder.jpg next to the media wins;
+    // then the cached TMDB poster under dataDir (available even when the drive
+    // is offline); otherwise fall back to the generated frame thumbnail.
     const poster = item.offline ? null : await thumbnails.findPoster(item);
-    if (!poster) return res.redirect(302, `/api/thumb/${item.id}.jpg`);
-    res.set('Cache-Control', 'public, max-age=86400');
-    res.sendFile(poster);
+    if (poster) {
+      res.set('Cache-Control', 'public, max-age=86400');
+      return res.sendFile(poster);
+    }
+    const cached = thumbnails.posterFilePath(config.dataDir, item.id);
+    if (thumbnails.artExists(cached)) {
+      res.set('Cache-Control', 'public, max-age=86400');
+      return res.sendFile(cached);
+    }
+    return res.redirect(302, `/api/thumb/${item.id}.jpg`);
+  }));
+
+  router.get('/backdrop/:id.jpg', wrap(async (req, res) => {
+    const rawId = String(req.params.id || '');
+    if (MESH_ID_RE.test(rawId)) {
+      // Remote items have no local backdrop; reuse the catalog thumbnail.
+      const { node8, shareId } = parseMeshId(rawId);
+      return mesh.proxyThumb(req, res, node8, shareId);
+    }
+    const item = getItemOr404(rawId);
+    // Precedence: cached TMDB backdrop -> cached TMDB poster -> frame thumbnail.
+    const backdrop = thumbnails.backdropFilePath(config.dataDir, item.id);
+    if (thumbnails.artExists(backdrop)) {
+      res.set('Cache-Control', 'public, max-age=86400');
+      return res.sendFile(backdrop);
+    }
+    const poster = thumbnails.posterFilePath(config.dataDir, item.id);
+    if (thumbnails.artExists(poster)) {
+      res.set('Cache-Control', 'public, max-age=86400');
+      return res.sendFile(poster);
+    }
+    return res.redirect(302, `/api/thumb/${item.id}.jpg`);
   }));
 
   /* ---------------- mesh management proxy ---------------- */
@@ -402,6 +504,69 @@ function createApiRouter({ config, library, profiles, scanner, version }) {
     profiles.setProgress(profileId, itemId, Number(body.position), Number(body.duration));
     res.json({ ok: true });
   });
+
+  /* ---------------- metadata / TMDB enrichment ---------------- */
+
+  // The enricher/metaState are only constructed when the metadata feature is
+  // wired up (index.js builds both together). Absent them, these routes 503 and
+  // the rest of RomeFlix keeps working exactly as it does without the feature.
+  function requireMetadata() {
+    if (!enricher || !metaState) throw new HttpError(503, 'Metadatos no disponibles');
+  }
+
+  // Kick off a background enrichment pass: a single item when `id` is given,
+  // otherwise the whole library. Fire-and-forget — always answers 202.
+  router.post('/metadata/refresh', wrap(async (req, res) => {
+    requireMetadata();
+    const body = req.body || {};
+    const force = !!body.force;
+    const id = typeof body.id === 'string' ? body.id : '';
+    if (id) {
+      if (!ID_RE.test(id)) throw new HttpError(400, 'Identificador inválido');
+      enricher.enrichOne(id, { force }).catch((err) => console.warn(`[enricher] ${err.message}`));
+    } else {
+      enricher.requestEnrich();
+    }
+    res.status(202).json({ started: true });
+  }));
+
+  // Manual match picker: up to 8 TMDB candidates for an item, optionally biased
+  // by a free-text query (?q=). Degrades to an empty list when disabled/offline.
+  router.get('/items/:id/matches', wrap(async (req, res) => {
+    requireMetadata();
+    const id = String(req.params.id || '');
+    if (!ID_RE.test(id)) throw new HttpError(400, 'Identificador inválido');
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    const candidates = await enricher.matches(id, q);
+    res.json({ candidates });
+  }));
+
+  // Apply (or clear) a manual match for an item, writing meta + artwork.
+  router.post('/items/:id/metadata', wrap(async (req, res) => {
+    requireMetadata();
+    const id = String(req.params.id || '');
+    if (!ID_RE.test(id)) throw new HttpError(400, 'Identificador inválido');
+    const body = req.body || {};
+    if (body.clear) {
+      await enricher.clearMatch(id);
+      return res.json({ ok: true, meta: null });
+    }
+    const tmdbId = Number(body.tmdbId);
+    const type = (body.type === 'tv' || body.type === 'movie') ? body.type : undefined;
+    const lock = body.lock === undefined ? true : !!body.lock;
+    const meta = await enricher.setMatch(id, { tmdbId, type, lock });
+    res.json({ ok: !!meta, meta: meta || null });
+  }));
+
+  // Runtime enable/disable override for enrichment (persisted in metaState).
+  router.post('/metadata/enabled', wrap(async (req, res) => {
+    requireMetadata();
+    const body = req.body || {};
+    const enabled = !!body.enabled;
+    await metaState.set({ enabledOverride: enabled });
+    if (enabled) enricher.requestEnrich();
+    res.json({ ok: true });
+  }));
 
   /* ---------------- fallthrough & errors ---------------- */
 

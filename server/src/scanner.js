@@ -134,9 +134,90 @@ function parseEpisodeTag(baseName) {
   return null;
 }
 
+/**
+ * Dash-delimited episode names such as
+ * "Initial D - 1st Stage - 01 - The Ultimate Tofu Store Drift".
+ * Splits on " - " and picks the LAST segment that is a bare 1–3 digit number
+ * (never a 4-digit year) as the episode; the segments after it form the episode
+ * title. Returns { episode, rest } or null when the name is not dash-numbered.
+ */
+function parseDashEpisode(baseName) {
+  const segments = String(baseName || '').split(/\s+-\s+/);
+  let numIdx = -1;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i].trim();
+    if (/^\d{1,3}$/.test(seg) && !/^(?:19|20)\d{2}$/.test(seg)) numIdx = i;
+  }
+  if (numIdx === -1) return null;
+  return {
+    episode: parseInt(segments[numIdx].trim(), 10),
+    rest: segments.slice(numIdx + 1).join(' - ').trim()
+  };
+}
+
+/** True when a bare file name looks like a numbered episode (SxxExx, 1x02, dash-number or leading NN). */
+function looksLikeEpisode(baseName) {
+  return !!(parseEpisodeTag(baseName) || parseDashEpisode(baseName) || /^\d{1,3}\b/.test(baseName));
+}
+
 function parseSeasonFolder(name) {
   const m = normalizeText(name).match(/^(?:temporada|season)\s*(\d{1,3})$/);
   return m ? parseInt(m[1], 10) : null;
+}
+
+// Word ordinals used by stage/season labels ("Initial D - First Stage").
+const WORD_ORDINALS = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5,
+  sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10
+};
+
+/**
+ * Derive a season number from a stage/season label:
+ *   leading keyword  "Season 2"/"Temporada 2"/"Part 2"/"Parte 2" -> 2
+ *   digit ordinal    "1st"/"2nd"/"3rd"/"5th"                     -> 1/2/3/5
+ *   word ordinal     "First".."Tenth"                            -> 1..10
+ * Returns a positive integer or null when no number is present ("Final Stage",
+ * "OVAs", "Extra Stage" all yield null so the caller can assign a fallback key).
+ */
+function parseSeasonOrdinal(label) {
+  const norm = normalizeText(label);
+  if (!norm) return null;
+  let m = norm.match(/\b(?:season|temporada|part|parte)\s*(\d{1,3})\b/);
+  if (m) return parseInt(m[1], 10);
+  m = norm.match(/\b(\d{1,3})(?:st|nd|rd|th)\b/);
+  if (m) return parseInt(m[1], 10);
+  for (const word of Object.keys(WORD_ORDINALS)) {
+    if (new RegExp(`\\b${word}\\b`).test(norm)) return WORD_ORDINALS[word];
+  }
+  return null;
+}
+
+/**
+ * Turn a stage folder name into a { season, seasonName } pair for a
+ * series-with-seasons parent. seasonName is the folder name with a leading
+ * copy of the series name (compared accent/case-insensitively) and the
+ * surrounding separators/dashes stripped, keeping the original casing — e.g.
+ * ("Initial D - 1st Stage", "Initial D") -> "1st Stage". When the folder does
+ * not start with the series name the label falls back to parseName(folder).title
+ * ("OVAs" -> "OVAs"). season is parseSeasonOrdinal(seasonName) or null.
+ */
+function parseSeasonLabel(folderName, seriesName) {
+  const raw = String(folderName || '');
+  const normFolder = normalizeText(raw);
+  const normSeries = normalizeText(seriesName || '');
+  let seasonName;
+  if (normSeries && normFolder.startsWith(normSeries)) {
+    // Case never changes code-unit length and precomposed accents keep theirs,
+    // so slicing by seriesName.length lands right after the matched prefix.
+    const rest = raw.slice(seriesName.length)
+      .replace(/^[\s._\-–—]+/, '')
+      .replace(/[\s._\-–—]+$/, '')
+      .trim();
+    seasonName = rest || parseName(raw).title;
+  } else {
+    seasonName = parseName(raw).title;
+  }
+  return { season: parseSeasonOrdinal(seasonName), seasonName };
 }
 
 function hashId(relPath) {
@@ -177,12 +258,13 @@ function ffprobe(filePath) {
 
 class Scanner {
   /**
-   * @param {object} deps { config, library, onItemsRemoved(ids) }
+   * @param {object} deps { config, library, onItemsRemoved(ids), enricher }
    */
-  constructor({ config, library, onItemsRemoved }) {
+  constructor({ config, library, onItemsRemoved, enricher }) {
     this.config = config;
     this.library = library;
     this.onItemsRemoved = onItemsRemoved || null;
+    this.enricher = enricher || null;
     this.scanning = false;
     this._pending = false;
     this._watchers = [];
@@ -268,6 +350,7 @@ class Scanner {
       }
 
       await this.library.replaceItems(nextItems);
+      if (this.enricher) this.enricher.requestEnrich();
       if (removedIds.length && this.onItemsRemoved) this.onItemsRemoved(removedIds);
 
       const total = Object.keys(nextItems).length;
@@ -357,25 +440,167 @@ class Scanner {
     await this._walkVideos(root, dirPath, category, type, out, 0);
   }
 
-  async _walkVideos(root, dirPath, category, type, out, depth) {
+  async _walkVideos(root, dirPath, category, type, out, depth, preEntries) {
     if (depth > MAX_DEPTH) return;
-    let entries;
-    try {
-      entries = await fsp.readdir(dirPath, { withFileTypes: true });
-    } catch (err) {
-      console.warn(`[scanner] No se pudo leer ${dirPath}: ${err.message}`);
-      this._scanFailedPaths.add(dirPath);
-      return;
+    // Entries are read once per directory: the series probe below reads a
+    // child's listing and hands it back here as preEntries so a normal (non
+    // series) subfolder is never read twice.
+    let entries = preEntries || null;
+    if (entries === null) {
+      entries = await this._readDirEntries(dirPath);
+      if (entries === null) return;
     }
+
+    const subdirs = [];
+    const directVideos = [];
     for (const entry of entries) {
       if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
       const full = path.join(dirPath, entry.name);
       if (entry.isDirectory()) {
-        await this._walkVideos(root, full, category, type, out, depth + 1);
+        subdirs.push(full);
       } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+        directVideos.push(full);
+      }
+    }
+
+    // Content-based series auto-detection: inside a generic collection (any
+    // category that is not the movies or home flow), a folder whose direct
+    // files look like numbered episodes is treated as a show, so clean
+    // "Show - NN - Título" files organise themselves without a Series folder.
+    // Movies and home are never auto-serialised (privacy / no false episodes).
+    let asShow = false;
+    if (category !== 'movies' && category !== 'home' && directVideos.length >= 2) {
+      let episodeLike = 0;
+      for (const full of directVideos) {
+        if (looksLikeEpisode(path.basename(full, path.extname(full)))) episodeLike++;
+      }
+      if (episodeLike * 2 >= directVideos.length) asShow = true; // at least half
+    }
+
+    if (asShow) {
+      const { title: showTitle, year: showYear } = parseName(path.basename(dirPath));
+      for (const full of directVideos) {
+        await this._addFile(root, full, this._episodeFields(full, showTitle, showYear, null), out);
+      }
+    } else {
+      for (const full of directVideos) {
         await this._addFile(root, full, this._plainFields(full, category, type), out);
       }
     }
+
+    // Subdirectories. Inside a generic collection (never movies/home), a child
+    // whose own subfolders are "<child> - <stage>" variants is treated as ONE
+    // SERIES whose seasons are those stages (see _addSeriesWithSeasons); its
+    // child listing is read here once and reused for either the series probe or
+    // a normal recursion. Movies/home keep the original behaviour untouched.
+    const generic = category !== 'movies' && category !== 'home';
+    for (const full of subdirs) {
+      if (generic) {
+        const childEntries = await this._readDirEntries(full);
+        if (childEntries === null) continue; // unreadable: already flagged offline
+        if (this._isSeriesWithSeasons(full, childEntries)) {
+          await this._addSeriesWithSeasons(root, full, childEntries, out, depth + 1);
+          continue; // do not recurse this child again
+        }
+        await this._walkVideos(root, full, category, type, out, depth + 1, childEntries);
+      } else {
+        await this._walkVideos(root, full, category, type, out, depth + 1);
+      }
+    }
+  }
+
+  /** readdir(withFileTypes) with the scanner's standard offline-safe handling. */
+  async _readDirEntries(dirPath) {
+    try {
+      return await fsp.readdir(dirPath, { withFileTypes: true });
+    } catch (err) {
+      console.warn(`[scanner] No se pudo leer ${dirPath}: ${err.message}`);
+      this._scanFailedPaths.add(dirPath);
+      return null;
+    }
+  }
+
+  /**
+   * Conservative series-with-seasons signal: dirPath has >=2 direct subfolders
+   * whose normalized names start with normalize(dirPath's name) — i.e. they are
+   * "<dir> - <stage>" variants. A single such subfolder is not enough.
+   */
+  _isSeriesWithSeasons(dirPath, entries) {
+    const norm = normalizeText(path.basename(dirPath));
+    if (!norm) return false;
+    let variants = 0;
+    for (const entry of entries) {
+      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      if (entry.isDirectory() && normalizeText(entry.name).startsWith(norm)) {
+        if (++variants >= 2) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Add a series-with-seasons parent (e.g. "Initial D" whose stages are
+   * "Initial D - 1st Stage", "Initial D - Final Stage", plus OVA/movie folders).
+   * Each video-containing subfolder becomes a SEASON of the one series: its
+   * numeric key comes from parseSeasonLabel (1st/First/Season N …) or, when the
+   * stage carries no number, a stable fallback of 100 + sorted index so
+   * unnumbered stages sort after numbered ones yet stay distinct. Every episode
+   * is stamped with the stage's seasonName. Loose video files sitting directly
+   * in the parent become season 0 "Especiales". The parent is NOT also scanned
+   * as a plain collection.
+   */
+  async _addSeriesWithSeasons(root, dirPath, entries, out, depth) {
+    const show = parseName(path.basename(dirPath)).title;
+    const subfolders = [];
+    const directVideos = [];
+    for (const entry of entries) {
+      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      const full = path.join(dirPath, entry.name);
+      if (entry.isDirectory()) {
+        subfolders.push({ name: entry.name, path: full });
+      } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+        directVideos.push(full);
+      }
+    }
+
+    // Only subfolders that actually contain videos become seasons; sort by name
+    // so the fallback (unnumbered) keys are stable across scans.
+    const stages = [];
+    for (const sf of subfolders) {
+      const videos = await this._collectVideoFiles(sf.path, depth + 1, []);
+      if (videos.length) stages.push({ name: sf.name, videos });
+    }
+    stages.sort((a, b) => a.name.localeCompare(b.name));
+
+    for (let i = 0; i < stages.length; i++) {
+      const { season, seasonName } = parseSeasonLabel(stages[i].name, show);
+      const key = season !== null ? season : 100 + i;
+      for (const file of stages[i].videos) {
+        await this._addFile(root, file, this._episodeFields(file, show, null, key, seasonName), out);
+      }
+    }
+
+    // Loose videos directly inside the series folder -> season 0 "Especiales".
+    for (const file of directVideos) {
+      await this._addFile(root, file, this._episodeFields(file, show, null, 0, 'Especiales'), out);
+    }
+  }
+
+  /** Recursively gather every non-sample video file under dirPath. */
+  async _collectVideoFiles(dirPath, depth, acc) {
+    if (depth > MAX_DEPTH) return acc;
+    const entries = await this._readDirEntries(dirPath);
+    if (entries === null) return acc;
+    for (const entry of entries) {
+      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      const full = path.join(dirPath, entry.name);
+      if (entry.isDirectory()) {
+        await this._collectVideoFiles(full, depth + 1, acc);
+      } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+        acc.push(full);
+      }
+    }
+    return acc;
   }
 
   async _scanShowsRoot(root, showsDir, out) {
@@ -441,7 +666,7 @@ class Scanner {
     return fields;
   }
 
-  _episodeFields(filePath, showTitle, showYear, seasonFromFolder) {
+  _episodeFields(filePath, showTitle, showYear, seasonFromFolder, seasonName) {
     const base = path.basename(filePath, path.extname(filePath));
     const tag = parseEpisodeTag(base);
     let season = tag ? tag.season : seasonFromFolder;
@@ -449,6 +674,17 @@ class Scanner {
     if (episode === null) {
       const lead = base.match(/^(\d{1,3})\b/); // "02 - Pilot.mkv"
       if (lead) episode = parseInt(lead[1], 10);
+    }
+    // Dash-delimited "Show - NN - Título" when SxxExx/1x02/leading-NN did not
+    // match: the last bare 1–3 digit segment is the episode and the trailing
+    // segments become the episode title.
+    let dashTitle = null;
+    if (episode === null) {
+      const dash = parseDashEpisode(base);
+      if (dash) {
+        episode = dash.episode;
+        if (dash.rest) dashTitle = parseName(dash.rest).title;
+      }
     }
     if (season === null && episode !== null) season = seasonFromFolder !== null ? seasonFromFolder : 1;
 
@@ -465,6 +701,7 @@ class Scanner {
       title = parsed.title;
       year = parsed.year;
     }
+    if (dashTitle) title = dashTitle; // segments after the dash-delimited number
     if (!title) title = episode !== null ? `Episodio ${episode}` : parseName(base).title;
 
     const show = showTitle || parseName(base).title;
@@ -473,6 +710,9 @@ class Scanner {
     if (episode !== null) fields.episode = episode;
     if (year !== null) fields.year = year;
     else if (showYear !== null && showYear !== undefined) fields.year = showYear;
+    // Series-with-seasons parents pass the stage label so the UI can show
+    // "1st Stage" instead of "Temporada N"; absent for every other flow.
+    if (seasonName !== null && seasonName !== undefined) fields.seasonName = seasonName;
     return fields;
   }
 
@@ -661,4 +901,4 @@ class Scanner {
   }
 }
 
-module.exports = { Scanner, parseName, parseEpisodeTag, slugify, normalizeText, hashId, VIDEO_EXTENSIONS };
+module.exports = { Scanner, parseName, parseEpisodeTag, parseSeasonLabel, slugify, normalizeText, hashId, VIDEO_EXTENSIONS };

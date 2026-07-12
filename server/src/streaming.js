@@ -55,6 +55,11 @@ function detectEncoder(configured) {
   return encoderPromise;
 }
 
+/** Number of transcodes currently running (0 for direct/remux). */
+function getActiveTranscodes() {
+  return activeTranscodes;
+}
+
 /** Kill every ffmpeg child still running (used on shutdown). */
 function killAllProcesses() {
   for (const child of activeProcesses) {
@@ -293,6 +298,7 @@ module.exports = {
   handleStream,
   detectEncoder,
   killAllProcesses,
+  getActiveTranscodes,
   chooseMode,
   parseRange,
   parseQuality

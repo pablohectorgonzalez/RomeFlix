@@ -1,6 +1,6 @@
 // ui.js — DOM helpers, formatting utilities and shared components (cards, rows).
 
-import { thumbUrl } from './api.js';
+import { thumbUrl, posterUrl } from './api.js';
 
 /* ------------------------------------------------------------------ */
 /* DOM helpers                                                         */
@@ -190,7 +190,9 @@ export function createCard(item) {
     ? `#/show/${item.id.startsWith('show:') ? item.id.slice(5) : slugify(item.title)}`
     : `#/item/${item.id}`;
 
-  let titleText = item.title || 'Sin título';
+  // Prefer the TMDB title when the item carries enriched metadata (metaTitle);
+  // everything degrades to the raw filename-derived title when meta is absent.
+  let titleText = item.metaTitle || item.title || 'Sin título';
   let metaText;
   if (isShow) {
     const n = Number(item.itemCount);
@@ -199,9 +201,9 @@ export function createCard(item) {
     titleText = item.show;
     const se = Number.isFinite(item.season) && Number.isFinite(item.episode)
       ? `T${item.season} E${item.episode} · ` : '';
-    metaText = `${se}${item.title || ''}`;
+    metaText = `${se}${item.metaTitle || item.title || ''}`;
   } else {
-    metaText = [item.year, formatDuration(item.duration)].filter(Boolean).join(' · ');
+    metaText = [item.metaYear || item.year, formatDuration(item.duration)].filter(Boolean).join(' · ');
   }
 
   const isMesh = typeof item.id === 'string' && item.id.startsWith('mesh:');
@@ -210,7 +212,26 @@ export function createCard(item) {
   const thumbWrap = el('div', { class: 'card-thumb' });
 
   if (isShow) {
-    thumbWrap.append(cardPlaceholder(item, '📺'));
+    // Show cards have no thumbnail endpoint of their own. When the series meta
+    // carries a representative episode (posterItemId) resolve its AniList/TMDB
+    // poster; otherwise fall back to the placeholder. thumbUrl(item.id) would be
+    // wrong here — item.id is "show:<slug>", not a streamable item id.
+    if (item.meta && item.meta.posterItemId) {
+      const img = el('img', {
+        loading: 'lazy',
+        decoding: 'async',
+        alt: '',
+        draggable: 'false',
+        src: posterUrl(item.meta.posterItemId),
+      });
+      img.addEventListener('error', () => {
+        img.remove();
+        thumbWrap.prepend(cardPlaceholder(item, '📺'));
+      });
+      thumbWrap.append(img);
+    } else {
+      thumbWrap.append(cardPlaceholder(item, '📺'));
+    }
   } else if (item.hasThumb === false) {
     // Mesh entries advertise whether they carry a catalog thumbnail; skip the
     // request (and its 404) when we already know there is none.
@@ -236,6 +257,18 @@ export function createCard(item) {
     badge.innerHTML = ICONS.mesh;
     badge.append(el('span', { class: 'txt', text: item.nodeName || 'En la red' }));
     thumbWrap.append(badge);
+  }
+
+  // Rating badge (top-right of the thumbnail), only when enriched. Labelled by
+  // source — MAL (MyAnimeList) or TMDB — both on the same 0–10 scale.
+  // Show cards carry their rating on the series meta; episodes/movies on the
+  // item itself. Source label logic below is shared (MAL / AniList / TMDB).
+  const rating = Number(isShow && item.meta ? item.meta.tmdbRating : item.tmdbRating);
+  if (Number.isFinite(rating) && rating > 0) {
+    const src = (item.meta && item.meta.source) || item.metaSource;
+    const ratingLabel = src === 'mal' ? 'MAL' : src === 'anilist' ? 'AniList' : 'TMDB';
+    thumbWrap.append(el('div', { class: 'rating-badge', 'aria-label': `Valoración ${ratingLabel} ${rating.toFixed(1)}` },
+      `${ratingLabel} ★ ${rating.toFixed(1)}`));
   }
 
   const fraction = progressFraction(item.progress, item.duration);

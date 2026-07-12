@@ -6,6 +6,14 @@ import { el, icon, spinner, errorState, formatBytes } from './ui.js';
 
 const POLL_MS = 2000;
 
+/** Human-friendly local date-time, or "—" for missing/invalid values. */
+function formatDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 export async function render(root) {
   root.append(spinner());
 
@@ -156,6 +164,110 @@ export async function render(root) {
     return panel;
   }
 
+  /* ---------------- Metadata / IMDb panel ---------------- */
+
+  function metadataPanel(s) {
+    const panel = el('section', { class: 'panel' });
+    const h = el('h2');
+    h.append(icon('info'), 'Metadatos / IMDb');
+    panel.append(h);
+
+    const md = s && s.metadata ? s.metadata : null;
+    if (!md) {
+      // The server predates the metadata feature (or it is unavailable): keep the
+      // panel informative and inert rather than showing broken controls.
+      panel.append(el('p', {
+        style: 'color:var(--text-dim);margin:0',
+        text: 'La organización automática de metadatos no está disponible en este servidor.',
+      }));
+      return panel;
+    }
+
+    panel.append(el('p', {
+      style: 'color:var(--text-dim);margin:0 0 16px;font-size:14.5px',
+      text: 'Descarga carátulas, sinopsis, géneros y valoraciones desde TMDB para tus películas y series. Los videos familiares nunca se envían a internet.',
+    }));
+
+    const provider = (md.provider || 'tmdb').toUpperCase();
+    const hasKey = !!md.hasKey;
+    const state = md.state && typeof md.state === 'object' ? md.state : {};
+    // Reflect the user's intent (session override) when set, else the effective
+    // enabled flag reported by the server.
+    const enabled = state.enabledOverride != null ? !!state.enabledOverride : !!md.enabled;
+
+    const toggleRow = el('div', { class: 'meta-toggle-row' });
+    const label = el('div', { class: 'meta-toggle-label' },
+      el('strong', { text: 'Activar metadatos' }),
+      el('span', { class: 'meta-toggle-sub', text: hasKey ? `Proveedor: ${provider}` : 'Falta la clave de API' }));
+    const toggle = el('button', {
+      class: 'switch',
+      type: 'button',
+      role: 'switch',
+      'aria-checked': enabled ? 'true' : 'false',
+      'aria-label': 'Activar metadatos',
+    });
+    toggleRow.append(label, toggle);
+    panel.append(toggleRow);
+
+    const note = el('p', { class: 'scan-note', role: 'status', style: 'min-height:18px' });
+    panel.append(note);
+
+    toggle.addEventListener('click', async () => {
+      const next = toggle.getAttribute('aria-checked') !== 'true';
+      toggle.disabled = true;
+      note.textContent = next ? 'Activando…' : 'Desactivando…';
+      try {
+        await api.setMetaEnabled(next);
+        toggle.setAttribute('aria-checked', next ? 'true' : 'false');
+        note.textContent = next
+          ? (hasKey
+            ? 'Metadatos activados. La búsqueda se ejecuta en segundo plano.'
+            : 'Activado, pero falta la clave de API en config.json.')
+          : 'Metadatos desactivados.';
+      } catch (err) {
+        note.textContent = err.message || 'No se pudo cambiar el ajuste.';
+      } finally {
+        toggle.disabled = false;
+      }
+    });
+
+    if (!hasKey) {
+      panel.append(el('p', {
+        style: 'color:var(--text-dim);font-size:13px;margin:4px 0 0',
+        text: 'Añade tu clave de API de TMDB en config.json (metadata.tmdbApiKey) para descargar carátulas y datos.',
+      }));
+    }
+
+    const list = el('dl', { class: 'kv-list', style: 'margin-top:16px' });
+    list.append(el('div', { class: 'kv' },
+      el('dt', { text: 'Última actualización' }),
+      el('dd', { text: formatDateTime(state.lastRun) })));
+    panel.append(list);
+
+    const refreshBtn = el('button', { class: 'btn', type: 'button', style: 'margin-top:16px' });
+    refreshBtn.append(icon('refresh'), 'Actualizar metadatos');
+    refreshBtn.addEventListener('click', async () => {
+      refreshBtn.disabled = true;
+      note.textContent = 'Solicitando actualización…';
+      try {
+        await api.refreshMetadata({ force: false });
+        note.textContent = 'Actualización solicitada. Se ejecuta en segundo plano.';
+      } catch (err) {
+        note.textContent = err.message || 'No se pudo iniciar la actualización.';
+      } finally {
+        refreshBtn.disabled = false;
+      }
+    });
+    panel.append(refreshBtn);
+
+    panel.append(el('p', {
+      style: 'color:var(--text-faint);font-size:12.5px;margin:14px 0 0',
+      text: 'La clave de API se configura en config.json, no desde la web.',
+    }));
+
+    return panel;
+  }
+
   /* ---------------- Mesh panel ---------------- */
 
   function meshPanel() {
@@ -210,7 +322,7 @@ export async function render(root) {
   function draw(s) {
     status = s;
     grid.innerHTML = '';
-    grid.append(serverPanel(s), drivesPanel(s), actionsPanel(), meshPanel(), profilePanel());
+    grid.append(serverPanel(s), drivesPanel(s), actionsPanel(), metadataPanel(s), meshPanel(), profilePanel());
   }
 
   draw(status);

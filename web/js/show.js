@@ -1,6 +1,6 @@
 // show.js — series page: seasons tabs and episode list with progress.
 
-import { api, thumbUrl } from './api.js';
+import { api, thumbUrl, posterUrl } from './api.js';
 import { getProfile } from './state.js';
 import {
   el, icon, spinner, errorState,
@@ -79,6 +79,32 @@ export async function render(root, params) {
     view.append(cta);
   }
 
+  // Series-level TMDB metadata: poster, genres and overview. Every field is
+  // optional — when the show carries no meta the header simply isn't rendered.
+  const meta = show.meta && typeof show.meta === 'object' ? show.meta : null;
+  const genres = meta && Array.isArray(meta.genres) ? meta.genres.filter(Boolean) : [];
+  const overview = meta && meta.overview ? String(meta.overview) : '';
+  const artEp = flat.find((ep) => ep.meta && ep.meta.poster);
+  if (overview || genres.length || artEp) {
+    const header = el('div', { class: 'show-meta' });
+    if (artEp) {
+      const posterBox = el('div', { class: 'show-poster' });
+      const img = el('img', { src: posterUrl(artEp.id), alt: '', loading: 'lazy', decoding: 'async' });
+      img.addEventListener('error', () => posterBox.remove());
+      posterBox.append(img);
+      header.append(posterBox);
+    }
+    const textBox = el('div', { class: 'show-meta-info' });
+    if (genres.length) {
+      const row = el('div', { class: 'meta-chips genres' });
+      for (const g of genres) row.append(el('span', { class: 'chip', text: g }));
+      textBox.append(row);
+    }
+    if (overview) textBox.append(el('p', { class: 'show-overview', text: overview }));
+    header.append(textBox);
+    view.append(header);
+  }
+
   const tabs = el('div', { class: 'season-tabs', role: 'tablist', 'aria-label': 'Temporadas' });
   const listBox = el('div', { class: 'episode-list' });
   view.append(tabs, listBox);
@@ -115,8 +141,9 @@ export async function render(root, params) {
 
     const metaBits = [formatDuration(ep.duration)];
     if (ep.year) metaBits.push(String(ep.year));
+    const epTitle = (ep.meta && ep.meta.episodeTitle) || ep.title || `Episodio ${ep.episode ?? ''}`;
     row.append(el('div', { class: 'episode-info' },
-      el('h3', { text: ep.title || `Episodio ${ep.episode ?? ''}` }),
+      el('h3', { text: epTitle }),
       el('p', { text: metaBits.filter(Boolean).join(' · ') })));
 
     if (watched) row.append(el('span', { class: 'watched-badge', text: '✓ Visto' }));
@@ -138,7 +165,7 @@ export async function render(root, params) {
         type: 'button',
         role: 'tab',
         'aria-selected': idx === activeSeason ? 'true' : 'false',
-        text: `Temporada ${s.season ?? idx + 1}`,
+        text: s.seasonName || `Temporada ${s.season ?? idx + 1}`,
       });
       tab.addEventListener('click', () => {
         activeSeason = idx;

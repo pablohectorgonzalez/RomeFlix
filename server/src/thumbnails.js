@@ -53,6 +53,38 @@ function thumbFilePath(dataDir, id) {
   return path.join(dataDir, 'thumbs', `${id}.jpg`);
 }
 
+/** Cached TMDB poster path for an item: <dataDir>/posters/<id>.jpg. */
+function posterFilePath(dataDir, id) {
+  return path.join(dataDir, 'posters', `${id}.jpg`);
+}
+
+/** Cached TMDB backdrop path for an item: <dataDir>/backdrops/<id>.jpg. */
+function backdropFilePath(dataDir, id) {
+  return path.join(dataDir, 'backdrops', `${id}.jpg`);
+}
+
+/**
+ * Persist a downloaded artwork buffer (poster/backdrop) at `target`, writing to
+ * a temp file and renaming over it so readers never see a half-written image —
+ * the same atomic idiom generateThumb uses for ffmpeg output.
+ */
+async function saveArtwork(buffer, target) {
+  await fsp.mkdir(path.dirname(target), { recursive: true });
+  const tmp = `${target}.tmp.jpg`;
+  await fsp.writeFile(tmp, buffer);
+  await fsp.rename(tmp, target);
+  return target;
+}
+
+/** True when a cached artwork file already exists on disk. */
+function artExists(target) {
+  try {
+    return fs.statSync(target).size > 0;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Return the cached thumbnail path for an item, generating it on first use.
  * Rejects when the source file is unreachable and no cache exists.
@@ -154,4 +186,7 @@ async function findPoster(item) {
   return null;
 }
 
-module.exports = { ensureThumb, findPoster, thumbFilePath, killAllProcesses, POSTER_NAMES };
+module.exports = {
+  ensureThumb, findPoster, thumbFilePath, killAllProcesses, POSTER_NAMES,
+  posterFilePath, backdropFilePath, saveArtwork, artExists
+};

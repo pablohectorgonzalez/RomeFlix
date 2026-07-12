@@ -74,7 +74,32 @@ class Library {
     return this.allItems().filter((item) => !item.offline);
   }
 
+  /**
+   * Attach an enrichment sub-object to an existing item (does NOT persist —
+   * callers batch save() themselves). Returns true when the item exists.
+   */
+  setMeta(id, meta) {
+    if (!Object.prototype.hasOwnProperty.call(this.data.items, id)) return false;
+    this.data.items[id].meta = meta;
+    return true;
+  }
+
+  /** Drop an item's enrichment sub-object, if any (does NOT persist). */
+  removeMeta(id) {
+    const item = this.data.items[id];
+    if (item && item.meta) delete item.meta;
+  }
+
   replaceItems(items) {
+    // A re-scan rebuilds items from disk, which have no meta. Carry the
+    // previously fetched meta across so enrichment survives rescans (unless the
+    // freshly built item already carries one).
+    const previous = this.data.items || {};
+    for (const [id, item] of Object.entries(items)) {
+      if (item && !item.meta && previous[id] && previous[id].meta) {
+        item.meta = previous[id].meta;
+      }
+    }
     this.data.items = items;
     return this.save();
   }

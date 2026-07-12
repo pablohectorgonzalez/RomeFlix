@@ -22,6 +22,19 @@ const DEFAULTS = {
   mesh: {
     enabled: true,
     url: 'http://127.0.0.1:8100'
+  },
+  // TMDB metadata enrichment (auto-organizer). Default OFF and offline-first:
+  // with no key or no internet RomeFlix behaves exactly as without this block.
+  metadata: {
+    enabled: false,
+    provider: 'tmdb',
+    tmdbApiKey: '',
+    language: 'es-ES',
+    posterSize: 'w500',
+    backdropSize: 'w780',
+    cacheTtlDays: 30,
+    nomatchTtlDays: 3,
+    categories: ['movies', 'shows']
   }
 };
 
@@ -69,7 +82,8 @@ function loadConfig() {
     ...DEFAULTS,
     ...fileConfig,
     transcode: { ...DEFAULTS.transcode, ...(fileConfig.transcode || {}) },
-    mesh: { ...DEFAULTS.mesh, ...(fileConfig.mesh || {}) }
+    mesh: { ...DEFAULTS.mesh, ...(fileConfig.mesh || {}) },
+    metadata: { ...DEFAULTS.metadata, ...(fileConfig.metadata || {}) }
   };
 
   // Environment overrides (development on any Linux/Mac).
@@ -90,6 +104,15 @@ function loadConfig() {
   if (process.env.ROMEFLIX_MESH_ENABLED !== undefined) {
     config.mesh.enabled = envFlag(process.env.ROMEFLIX_MESH_ENABLED);
   }
+  if (process.env.ROMEFLIX_METADATA_ENABLED !== undefined) {
+    config.metadata.enabled = envFlag(process.env.ROMEFLIX_METADATA_ENABLED);
+  }
+  if (process.env.ROMEFLIX_TMDB_KEY) {
+    config.metadata.tmdbApiKey = process.env.ROMEFLIX_TMDB_KEY;
+  }
+  if (process.env.ROMEFLIX_METADATA_LANG) {
+    config.metadata.language = process.env.ROMEFLIX_METADATA_LANG;
+  }
 
   if (!Array.isArray(config.mediaRoots)) config.mediaRoots = DEFAULTS.mediaRoots;
   config.mediaRoots = config.mediaRoots.map((p) => path.resolve(String(p)));
@@ -98,6 +121,27 @@ function loadConfig() {
   if (!config.mesh || typeof config.mesh !== 'object') config.mesh = { ...DEFAULTS.mesh };
   config.mesh.enabled = config.mesh.enabled !== false;
   config.mesh.url = normalizeMeshUrl(config.mesh.url);
+
+  // Metadata: trim credentials, keep booleans strict, and degrade gracefully.
+  // Enabling without a key is allowed (cache-only mode) — never throw here so
+  // the server always boots exactly as it does without this feature.
+  if (!config.metadata || typeof config.metadata !== 'object') {
+    config.metadata = { ...DEFAULTS.metadata };
+  }
+  config.metadata.enabled = config.metadata.enabled === true;
+  // Provider: 'tmdb' (default, needs a key) or 'jikan' (MyAnimeList, keyless).
+  config.metadata.provider = ['tmdb', 'jikan', 'anilist'].includes(config.metadata.provider)
+    ? config.metadata.provider
+    : 'tmdb';
+  config.metadata.tmdbApiKey = String(config.metadata.tmdbApiKey || '').trim();
+  config.metadata.language = String(config.metadata.language || DEFAULTS.metadata.language).trim();
+  if (!Array.isArray(config.metadata.categories)) {
+    config.metadata.categories = [...DEFAULTS.metadata.categories];
+  }
+  // Only TMDB needs a key; Jikan is fully keyless, so never warn for it.
+  if (config.metadata.enabled && config.metadata.provider === 'tmdb' && !config.metadata.tmdbApiKey) {
+    console.warn('[config] metadata.enabled sin tmdbApiKey; funciona en modo solo caché (sin consultas a TMDB)');
+  }
 
   return config;
 }

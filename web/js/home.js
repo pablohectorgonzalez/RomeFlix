@@ -15,14 +15,21 @@ function buildHero(item) {
     ? 'Serie destacada'
     : `${categoryLabel(item.category) || 'Destacado'}`;
 
-  const titleText = item.type === 'episode' && item.show ? item.show : (item.title || '');
+  const titleText = item.type === 'episode' && item.show
+    ? item.show
+    : (item.metaTitle || item.title || '');
   const metaParts = [];
   if (item.type === 'episode' && Number.isFinite(item.season) && Number.isFinite(item.episode)) {
-    metaParts.push(`T${item.season} E${item.episode} · ${item.title || ''}`);
+    metaParts.push(`T${item.season} E${item.episode} · ${item.metaTitle || item.title || ''}`);
   }
-  if (item.year) metaParts.push(String(item.year));
+  const year = item.metaYear || item.year;
+  if (year) metaParts.push(String(year));
   const dur = formatDuration(item.duration);
   if (dur) metaParts.push(dur);
+  // Genres arrive either as a summary field (first two) or nested under meta.
+  const genres = (item.meta && Array.isArray(item.meta.genres) && item.meta.genres)
+    || (Array.isArray(item.genres) ? item.genres : null);
+  if (genres && genres.length) metaParts.push(genres.slice(0, 2).filter(Boolean).join(' · '));
 
   const playBtn = el('a', { class: 'btn primary', href: `#/player/${item.id}` });
   playBtn.append(icon('play'), 'Reproducir');

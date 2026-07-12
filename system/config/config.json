@@ -12,5 +12,16 @@
   "mesh": {
     "enabled": true,
     "url": "http://127.0.0.1:8100"
+  },
+  "metadata": {
+    "enabled": false,
+    "provider": "tmdb",
+    "tmdbApiKey": "",
+    "language": "es-ES",
+    "posterSize": "w500",
+    "backdropSize": "w780",
+    "cacheTtlDays": 30,
+    "nomatchTtlDays": 3,
+    "categories": ["movies", "shows"]
   }
 }
