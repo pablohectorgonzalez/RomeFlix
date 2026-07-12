@@ -42,7 +42,7 @@ class ProfilesViewModel(private val container: AppContainer) : ViewModel() {
                 return@launch
             }
             _state.value = ProfilesUiState.Loading
-            runCatching { container.serverRepository.profiles(server.apiBaseUrl) }
+            runCatching { container.serverRepository.profiles(server.apiBaseUrl).getOrThrow() }
                 .onSuccess { _state.value = ProfilesUiState.Ready(it) }
                 .onFailure { _state.value = ProfilesUiState.Error(it.message ?: "No se pudieron cargar los perfiles") }
         }
@@ -65,7 +65,7 @@ class ProfilesViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val server = activeServer() ?: return@launch
             _state.value = current.copy(busy = true, error = null)
-            runCatching { container.serverRepository.createProfile(server.apiBaseUrl, name.trim(), avatar) }
+            runCatching { container.serverRepository.createProfile(server.apiBaseUrl, name.trim(), avatar).getOrThrow() }
                 .onSuccess { created ->
                     _state.value = ProfilesUiState.Ready(current.profiles + created)
                 }

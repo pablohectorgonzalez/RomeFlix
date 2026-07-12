@@ -48,7 +48,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 return@launch
             }
             _state.value = _state.value.copy(loading = true, error = null, serverName = server.name, baseUrl = server.apiBaseUrl)
-            runCatching { container.serverRepository.status(server.apiBaseUrl) }
+            runCatching { container.serverRepository.status(server.apiBaseUrl).getOrThrow() }
                 .onSuccess { status ->
                     // Server-side mesh peers come from ServerRepository (the on-device
                     // MeshRepository has no server-peer listing); a failure degrades to none.

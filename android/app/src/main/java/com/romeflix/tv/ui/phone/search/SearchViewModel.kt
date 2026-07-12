@@ -36,7 +36,7 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
             if (q.length < 2) return@mapLatest SearchUiState.Idle
             val server = container.prefs.activeServer.first()
                 ?: return@mapLatest SearchUiState.Error("No hay ningún servidor conectado")
-            runCatching { container.serverRepository.search(server.apiBaseUrl, q) }
+            runCatching { container.serverRepository.search(server.apiBaseUrl, q).getOrThrow() }
                 .fold(
                     onSuccess = { SearchUiState.Results(q, it, server.apiBaseUrl) },
                     onFailure = { SearchUiState.Error(it.message ?: "No se pudo buscar") },

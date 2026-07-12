@@ -70,7 +70,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
         else (_state.value as? HomeUiState.Ready)?.let { _state.value = it.copy(refreshing = true) }
 
         viewModelScope.launch {
-            runCatching { container.serverRepository.library(server.apiBaseUrl, profile) }
+            runCatching { container.serverRepository.library(server.apiBaseUrl, profile).getOrThrow() }
                 .onSuccess { response ->
                     _state.value = HomeUiState.Ready(
                         serverName = server.name,

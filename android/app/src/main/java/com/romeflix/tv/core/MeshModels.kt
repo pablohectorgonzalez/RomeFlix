@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 /**
  * Models for the RomeFlix mesh, on two fronts:
  *
- *  1. Server-proxied management endpoints (`/api/mesh/*`) — the Pi administers a
+ *  1. Server-proxied management endpoints (`/api/mesh/(...)`) — the Pi administers a
  *     Share companion; these mirror share/src/api.js responses.
  *  2. Direct P2P interop types — the byte-compatible invite payload and signed
  *     catalog that the p2p/ engine parses/verifies, calqued from share/src.
@@ -16,7 +16,7 @@ import kotlinx.serialization.Serializable
  * canonical JSON of `catalog` — see p2p/ for the verification.
  */
 
-/* ---------------- management (proxied /api/mesh/*) ---------------- */
+/* ---------------- management (proxied /api/mesh/(...)) ---------------- */
 
 /** `GET /api/mesh/status` (share/src handleStatus); also used for Status.mesh. */
 @Serializable

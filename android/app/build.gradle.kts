@@ -122,7 +122,7 @@ dependencies {
     // --- P2P: native torrent engine, local HTTP bridge, ed25519 verification ---
     implementation(libs.jlibtorrent)
     implementation(libs.jlibtorrent.android.arm64)
-    implementation(libs.jlibtorrent.android.x86_64)
+    implementation(libs.jlibtorrent.android.x8664)
     implementation(libs.nanohttpd)
     implementation(libs.bouncycastle.bcprov)
 }

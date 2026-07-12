@@ -47,9 +47,9 @@ class DetailViewModel(
             runCatching {
                 if (itemId.startsWith("show:")) {
                     val slug = itemId.removePrefix("show:")
-                    DetailUiState.Series(server.apiBaseUrl, slug, container.serverRepository.show(server.apiBaseUrl, slug))
+                    DetailUiState.Series(server.apiBaseUrl, slug, container.serverRepository.show(server.apiBaseUrl, slug).getOrThrow())
                 } else {
-                    DetailUiState.Movie(server.apiBaseUrl, container.serverRepository.item(server.apiBaseUrl, itemId, profile))
+                    DetailUiState.Movie(server.apiBaseUrl, container.serverRepository.item(server.apiBaseUrl, itemId, profile).getOrThrow())
                 }
             }.onSuccess { _state.value = it }
                 .onFailure { _state.value = DetailUiState.Error(it.message ?: "No se pudo cargar el detalle") }

@@ -13,17 +13,17 @@ sealed interface RfResult<out T> {
 
     fun getOrNull(): T? = (this as? Success)?.data
 
-    inline fun <R> map(transform: (T) -> R): RfResult<R> = when (this) {
+    fun <R> map(transform: (T) -> R): RfResult<R> = when (this) {
         is Success -> Success(transform(data))
         is Error -> this
     }
 
-    inline fun onSuccess(action: (T) -> Unit): RfResult<T> {
+    fun onSuccess(action: (T) -> Unit): RfResult<T> {
         if (this is Success) action(data)
         return this
     }
 
-    inline fun onError(action: (Error) -> Unit): RfResult<T> {
+    fun onError(action: (Error) -> Unit): RfResult<T> {
         if (this is Error) action(this)
         return this
     }
