@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV banner placeholder (320x180). Dark background, red play mark and
+     accent bar. Text-free so it renders crisply at any density. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <path
+        android:fillColor="#0b0b0f"
+        android:pathData="M0,0 h320 v180 h-320 z" />
+
+    <!-- Red rounded play badge, centered-left. -->
+    <path
+        android:fillColor="#e50914"
+        android:pathData="M116,66 m-38,0 a38,38 0 1,0 76,0 a38,38 0 1,0 -76,0 z" />
+    <path
+        android:fillColor="#ffffff"
+        android:pathData="M105,50 L137,66 L105,82 z" />
+
+    <!-- Accent bar suggesting the wordmark baseline. -->
+    <path
+        android:fillColor="#e50914"
+        android:pathData="M170,60 h118 v10 h-118 z" />
+    <path
+        android:fillColor="#2a2a35"
+        android:pathData="M170,80 h96 v6 h-96 z" />

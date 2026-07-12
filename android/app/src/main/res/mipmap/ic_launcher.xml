@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fallback launcher icon for API 23-25 (pre adaptive-icon). A vector drawable
+     is valid inside res/mipmap and avoids shipping binary PNG densities. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0b0b0f"
+        android:pathData="M0,0 h108 v108 h-108 z" />
+    <path
+        android:fillColor="#e50914"
+        android:pathData="M54,54 m-27,0 a27,27 0 1,0 54,0 a27,27 0 1,0 -54,0 z" />
+    <path
+        android:fillColor="#ffffff"
+        android:pathData="M46,42 L70,54 L46,66 z" />

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Foreground within the 108x108 adaptive canvas; content kept inside the
+     inner 66dp safe zone (offset 21..87). A red play mark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#e50914"
+        android:pathData="M54,54 m-27,0 a27,27 0 1,0 54,0 a27,27 0 1,0 -54,0 z" />
+    <path
+        android:fillColor="#ffffff"
+        android:pathData="M46,42 L70,54 L46,66 z" />

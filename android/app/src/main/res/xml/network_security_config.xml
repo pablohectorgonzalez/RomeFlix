@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RomeFlix is a home-LAN app: the server, the mesh companion and the local
+  jlibtorrent->ExoPlayer bridge all speak plain HTTP over private/loopback
+  addresses. Cleartext is therefore allowed everywhere. There are no remote,
+  internet-facing endpoints beyond the TMDB artwork already proxied by the
+  server over the same LAN connection.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  All user-facing text lives here, in Spanish (contract requirement). Feature
+  modules reference these keys rather than hard-coding literals. Grouped by
+  screen; keys are stable so ui/phone and ui/tv can share them.
+-->
+<resources>
+    <string name="app_name">RomeFlix</string>
+
+    <!-- Generic actions -->
+    <string name="action_retry">Reintentar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_accept">Aceptar</string>
+    <string name="action_add">Añadir</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="action_back">Atrás</string>
+    <string name="action_close">Cerrar</string>
+    <string name="action_continue">Continuar</string>
+    <string name="action_search">Buscar</string>
+    <string name="action_settings">Ajustes</string>
+
+    <!-- Generic states -->
+    <string name="loading">Cargando…</string>
+    <string name="error_generic">Algo salió mal. Inténtalo de nuevo.</string>
+    <string name="error_network">No se pudo conectar. Revisa tu red.</string>
+    <string name="error_server_unreachable">No se pudo contactar con el servidor.</string>
+    <string name="empty_generic">No hay nada por aquí todavía.</string>
+
+    <!-- Onboarding / servers -->
+    <string name="servers_title">Elige tu RomeFlix</string>
+    <string name="servers_subtitle">Servidores encontrados en tu red</string>
+    <string name="servers_discovering">Buscando servidores en la red…</string>
+    <string name="servers_none_found">No se encontró ningún servidor automáticamente.</string>
+    <string name="servers_add_manual">Añadir manualmente</string>
+    <string name="servers_add_manual_title">Añadir servidor</string>
+    <string name="servers_host_hint">Dirección o IP (p. ej. romeflix.local)</string>
+    <string name="servers_port_hint">Puerto (por defecto 80)</string>
+    <string name="servers_p2p_mode">Modo P2P (pegar código)</string>
+    <string name="servers_p2p_title">Conectar a un nodo P2P</string>
+    <string name="servers_p2p_hint">Pega un código RFX1-… o un enlace romeflix-mesh://</string>
+    <string name="servers_invalid_host">Dirección de servidor no válida.</string>
+    <string name="servers_saved">Servidores guardados</string>
+    <string name="servers_connect">Conectar</string>
+
+    <!-- Profiles -->
+    <string name="profiles_title">¿Quién está viendo?</string>
+    <string name="profiles_add">Añadir perfil</string>
+    <string name="profiles_new_title">Nuevo perfil</string>
+    <string name="profiles_name_hint">Nombre</string>
+    <string name="profiles_avatar_hint">Elige un emoji</string>
+    <string name="profiles_max_reached">Has alcanzado el máximo de 8 perfiles.</string>
+    <string name="profiles_delete_confirm">¿Eliminar este perfil?</string>
+    <string name="profiles_manage">Gestionar perfiles</string>
+
+    <!-- Home -->
+    <string name="home_featured">Destacado</string>
+    <string name="row_continue">Seguir viendo</string>
+    <string name="row_recent">Añadido recientemente</string>
+    <string name="row_movies">Películas</string>
+    <string name="row_shows">Series</string>
+    <string name="row_home_videos">Videos familiares</string>
+    <string name="row_mesh">Compartido en la red</string>
+    <string name="home_empty">Aún no hay nada en tu biblioteca. Conecta un disco al servidor.</string>
+
+    <!-- Detail -->
+    <string name="detail_play">Reproducir</string>
+    <string name="detail_resume">Reanudar</string>
+    <string name="detail_play_from_start">Ver desde el principio</string>
+    <string name="detail_synopsis">Sinopsis</string>
+    <string name="detail_genres">Géneros</string>
+    <string name="detail_seasons">Temporadas</string>
+    <string name="detail_season_number">Temporada %1$d</string>
+    <string name="detail_episode_number">Episodio %1$d</string>
+    <string name="detail_episodes_count">%1$d episodios</string>
+    <string name="detail_from_node">Compartido por %1$s</string>
+
+    <!-- Player -->
+    <string name="player_play">Reproducir</string>
+    <string name="player_pause">Pausar</string>
+    <string name="player_rewind">Retroceder 10 segundos</string>
+    <string name="player_forward">Avanzar 10 segundos</string>
+    <string name="player_next_episode">Siguiente episodio</string>
+    <string name="player_quality">Calidad</string>
+    <string name="player_audio_track">Audio</string>
+    <string name="player_subtitles">Subtítulos</string>
+    <string name="player_subtitles_off">Desactivados</string>
+    <string name="player_buffering">Cargando vídeo…</string>
+    <string name="player_error">No se pudo reproducir este contenido.</string>
+    <string name="quality_auto">Automática</string>
+    <string name="quality_1080">1080p</string>
+    <string name="quality_720">720p</string>
+    <string name="quality_480">480p</string>
+
+    <!-- Search -->
+    <string name="search_hint">Buscar películas, series y videos</string>
+    <string name="search_empty">Sin resultados para tu búsqueda.</string>
+    <string name="search_prompt">Escribe para buscar en tu biblioteca.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_servers">Servidores</string>
+    <string name="settings_rescan">Volver a escanear la biblioteca</string>
+    <string name="settings_metadata">Metadatos (TMDB)</string>
+    <string name="settings_metadata_enabled">Enriquecer con metadatos</string>
+    <string name="settings_p2p_nodes">Nodos P2P</string>
+    <string name="settings_add_node">Añadir nodo</string>
+    <string name="settings_version">Versión</string>
+    <string name="settings_about">Acerca de RomeFlix</string>
+
+    <!-- Mesh / P2P -->
+    <string name="mesh_title">Red RomeFlix</string>
+    <string name="mesh_node_name">Nombre del nodo</string>
+    <string name="mesh_peers">Nodos suscritos</string>
+    <string name="mesh_shares">Compartido por este dispositivo</string>
+    <string name="mesh_invite_code">Código de invitación</string>
+    <string name="mesh_add_peer">Añadir nodo por código</string>
+    <string name="mesh_invalid_code">Código de invitación no válido.</string>
+    <string name="mesh_peer_offline">Sin conexión</string>
+    <string name="mesh_direct_badge">Red</string>
+    <string name="mesh_verifying">Verificando catálogo firmado…</string>
+    <string name="mesh_signature_invalid">La firma del catálogo no es válida. Nodo rechazado.</string>
+
+    <!-- Content descriptions (accessibility) -->
+    <string name="cd_poster">Portada de %1$s</string>
+    <string name="cd_backdrop">Imagen de fondo de %1$s</string>
+    <string name="cd_profile_avatar">Avatar del perfil</string>
+    <string name="cd_rating_tmdb">Valoración en TMDB</string>
+    <string name="cd_rating_mal">Valoración en MyAnimeList</string>
+</resources>

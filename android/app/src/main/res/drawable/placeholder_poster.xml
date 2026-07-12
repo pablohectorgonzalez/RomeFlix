@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared poster/card placeholder (2:3). Used by Coil as placeholder/error art
+     across ui/common. Dark surface with a muted film-frame glyph. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="180dp"
+    android:viewportWidth="120"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#15151d"
+        android:pathData="M0,0 h120 v180 h-120 z" />
+    <path
+        android:fillColor="#2a2a35"
+        android:pathData="M40,78 h40 v6 h-40 z" />
+    <path
+        android:fillColor="#e50914"
+        android:pathData="M54,88 L70,98 L54,108 z" />

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Base application theme. The UI is Compose, so this XML theme only needs to
+      supply a dark, action-bar-less window with the RomeFlix background so there
+      is no white flash before the first frame. It extends a framework Material
+      theme to avoid a dependency on com.google.android.material, which is not in
+      the contract.
+    -->
+    <style name="Theme.RomeFlix" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/rf_background</item>
+        <item name="android:colorBackground">@color/rf_background</item>
+        <item name="android:statusBarColor">@color/rf_background</item>
+        <item name="android:navigationBarColor">@color/rf_background</item>
+        <item name="android:colorPrimary">@color/rf_accent</item>
+        <item name="android:colorAccent">@color/rf_accent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+    </style>
+</resources>

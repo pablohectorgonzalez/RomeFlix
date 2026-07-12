@@ -72,8 +72,10 @@ sudo ./install.sh --set-hostname   # instala paquetes, servicios y arranca RomeF
 | [portal/](portal/) | Portal cautivo de configuración WiFi (modo hotspot del primer arranque) |
 | [system/](system/) | Integración: units systemd, dispatcher de modo, automontaje USB por udev, watchdog de conectividad, mDNS (avahi), config de NetworkManager |
 | [image/](image/) | Generador de la imagen OS a partir de Raspberry Pi OS Lite oficial (chroot + qemu) |
+| [share/](share/) | RomeFlix Mesh: compartición P2P descentralizada de la biblioteca entre nodos de confianza (peerflix) |
+| [android/](android/) | Cliente nativo Android (Kotlin + Compose + Media3) para Android TV y móvil |
 | [emulation/](emulation/) | Banco de pruebas: Raspberry Pi emulada en QEMU sin hardware |
-| [docs/CONTRACT.md](docs/CONTRACT.md) | Contrato de arquitectura: rutas, API, formatos y flujo de arranque |
+| [docs/CONTRACT.md](docs/CONTRACT.md) · [MESH.md](docs/MESH.md) · [ANDROID.md](docs/ANDROID.md) | Contratos de arquitectura |
 
 **Rutas en la Pi:** app en `/opt/romeflix`, datos en `/var/lib/romeflix`, config en
 `/etc/romeflix/config.json`, discos en `/media/romeflix/<ETIQUETA>`.
@@ -81,6 +83,26 @@ sudo ./install.sh --set-hostname   # instala paquetes, servicios y arranca RomeF
 **Hardware:** Raspberry Pi 4 o 5 (64 bits). En Pi 4 la transcodificación usa el
 codificador por hardware (`h264_v4l2m2m`); el direct-play y el remux (la mayoría de los
 casos) apenas consumen CPU en ambas.
+
+## Cliente Android (TV + móvil)
+
+App nativa **Kotlin + Jetpack Compose + Media3/ExoPlayer**, un solo APK para **Android TV**
+(navegación por control remoto con Compose‑for‑TV) y **celular/tablet** (táctil). Ver
+[android/README.md](android/README.md) y el contrato [docs/ANDROID.md](docs/ANDROID.md).
+
+Accede a tu biblioteca de forma **híbrida**:
+- **Cliente del servidor**: descubre el Pi por mDNS (`romeflix.local`), navega la biblioteca por
+  la API REST y reproduce por los endpoints del servidor (direct/remux/transcode y el mesh); muestra
+  pósters, ratings y sinopsis reales.
+- **Nodo P2P directo**: motor de torrent nativo (**jlibtorrent**, descarga secuencial +
+  `setPieceDeadline`, servido a ExoPlayer por un HTTP local con Range — el equivalente de peerflix)
+  que se une al enjambre y reproduce **sin depender de que el Pi esté encendido**. El código de
+  invitación `RFX1-` y el catálogo firmado (ed25519) son byte‑compatibles con la malla del Pi.
+
+```bash
+# Se compila en Android Studio (no incluye el SDK aquí):
+cd android && ./gradlew :app:assembleDebug     # → app/build/outputs/apk/debug/app-debug.apk
+```
 
 ## API rápida
 

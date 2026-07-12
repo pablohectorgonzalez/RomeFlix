@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- RomeFlix palette (dark). Mirrored in ui/theme for Compose. -->
+    <color name="rf_background">#0b0b0f</color>
+    <color name="rf_surface">#15151d</color>
+    <color name="rf_surface_variant">#1f1f2a</color>
+    <color name="rf_accent">#e50914</color>
+    <color name="rf_accent_dark">#b20710</color>
+    <color name="rf_on_background">#f5f5f7</color>
+    <color name="rf_on_surface_muted">#a0a0ab</color>
+    <color name="rf_scrim">#000000</color>
+    <color name="rf_white">#ffffff</color>
+    <color name="rf_black">#000000</color>
+</resources>
