@@ -81,7 +81,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             return
         }
         viewModelScope.launch {
-            runCatching { container.meshRepository.addNode(trimmed) }
+            runCatching { container.meshRepository.addNode(trimmed).getOrThrow() }
                 .onSuccess { notify("Nodo P2P añadido") }
                 .onFailure { notify(it.message ?: "No se pudo añadir el nodo") }
         }

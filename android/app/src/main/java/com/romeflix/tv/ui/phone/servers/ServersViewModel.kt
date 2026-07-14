@@ -102,7 +102,7 @@ class ServersViewModel(private val container: AppContainer) : ViewModel() {
         }
         local.value = ConnectFlags(connecting = true)
         viewModelScope.launch {
-            runCatching { container.meshRepository.addNode(trimmed) }
+            runCatching { container.meshRepository.addNode(trimmed).getOrThrow() }
                 .onSuccess {
                     local.value = ConnectFlags()
                     onSuccess()

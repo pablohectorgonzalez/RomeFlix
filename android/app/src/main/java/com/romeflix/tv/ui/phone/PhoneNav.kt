@@ -11,6 +11,7 @@ import androidx.navigation.navArgument
 import com.romeflix.tv.di.AppContainer
 import com.romeflix.tv.ui.phone.detail.DetailScreen
 import com.romeflix.tv.ui.phone.home.HomeScreen
+import com.romeflix.tv.ui.phone.mesh.MeshCatalogScreen
 import com.romeflix.tv.ui.phone.player.PlayerScreen
 import com.romeflix.tv.ui.phone.profiles.ProfilesScreen
 import com.romeflix.tv.ui.phone.search.SearchScreen
@@ -22,6 +23,7 @@ import com.romeflix.tv.ui.theme.RomeFlixTheme
 object PhoneRoutes {
     const val SERVERS = "servers"
     const val PROFILES = "profiles"
+    const val MESH = "mesh"
     const val HOME = "home"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
@@ -58,6 +60,17 @@ private fun PhoneNavHost(navController: NavHostController, container: AppContain
                         launchSingleTop = true
                     }
                 },
+                onP2pConnected = {
+                    navController.navigate(PhoneRoutes.MESH) { launchSingleTop = true }
+                },
+            )
+        }
+
+        composable(PhoneRoutes.MESH) {
+            MeshCatalogScreen(
+                container = container,
+                onPlay = { id -> navController.navigate(PhoneRoutes.player(id)) },
+                onBack = { navController.popBackStack() },
             )
         }
 

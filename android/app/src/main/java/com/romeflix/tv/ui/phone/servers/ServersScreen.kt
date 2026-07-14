@@ -46,12 +46,14 @@ import com.romeflix.tv.ui.theme.RfxSurface
 /**
  * Onboarding / server picker. Lists mDNS-discovered RomeFlix servers and saved
  * ones, lets the user add a server by host/IP, or paste an RFX1- code to add a
- * direct P2P node. On a successful connection [onConnected] advances to profiles.
+ * direct P2P node. Connecting to a server calls [onConnected] (→ profiles);
+ * adding a P2P node calls [onP2pConnected] (→ the shared P2P catalog).
  */
 @Composable
 fun ServersScreen(
     container: AppContainer,
     onConnected: () -> Unit,
+    onP2pConnected: () -> Unit,
 ) {
     val vm: ServersViewModel = viewModel(factory = viewModelFactory { ServersViewModel(container) })
     val state by vm.state.collectAsState()
@@ -105,7 +107,7 @@ fun ServersScreen(
         }
 
         ManualServerForm(enabled = !state.connecting, onSubmit = { host -> vm.connectManual(host) { onConnected() } })
-        P2pCodeForm(enabled = !state.connecting, onSubmit = { code -> vm.addP2pCode(code) { onConnected() } })
+        P2pCodeForm(enabled = !state.connecting, onSubmit = { code -> vm.addP2pCode(code) { onP2pConnected() } })
 
         if (state.connecting) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
