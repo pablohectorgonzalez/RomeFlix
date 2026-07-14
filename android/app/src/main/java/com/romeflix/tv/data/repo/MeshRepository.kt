@@ -60,18 +60,15 @@ class MeshRepository(
      */
     suspend fun addNode(inviteCode: String): Result<MeshNode> = io {
         val code = inviteCode.trim()
-        val invite = when (val parsed = client.parseInvite(code)) {
-            is InviteResult.Ok -> parsed.invite
-            is InviteResult.Error -> throw MeshException(parsed.message)
-        }
+        // Accepts an RFX1- invite OR an 8-char short code (resolved via the DHT).
         // Downloads + verifies the signed catalog (throws on any failure).
-        val resolved = client.resolveNode(invite)
+        val resolved = client.resolveAny(code)
         val node = MeshNode(
-            node8 = invite.node8,
-            id = invite.id,
+            node8 = resolved.node8,
+            id = resolved.id,
             name = resolved.name,
             code = code,
-            cat = invite.cat,
+            cat = "",
             addedAt = null
         )
         preferences.upsertMeshNode(node)
@@ -86,7 +83,7 @@ class MeshRepository(
     /** Re-resolve a node's catalog and refresh its persisted summary. */
     suspend fun refreshNode(node8OrId: String): Result<MeshNode> = io {
         val node = nodeByKey(node8OrId) ?: throw MeshException("Nodo P2P no encontrado")
-        val resolved = client.resolveInvite(node.code)
+        val resolved = client.resolveAny(node.code)
         val updated = node.copy(name = resolved.name)
         preferences.upsertMeshNode(updated)
         updated
@@ -132,14 +129,14 @@ class MeshRepository(
     /** Cards for one node; empty (not throwing) when its catalog cannot resolve. */
     private suspend fun cardsFor(node: MeshNode): List<Card> {
         client.cachedNode(node.id)?.let { return it.items }
-        return runCatching { client.resolveInvite(node.code) }.getOrNull()?.items ?: emptyList()
+        return runCatching { client.resolveAny(node.code) }.getOrNull()?.items ?: emptyList()
     }
 
     /** Ensure the node owning [cardId] is resolved so its refs/items are available. */
     private suspend fun ensureResolved(cardId: String) {
         val node8 = RomeFlixConstants.parseMeshId(cardId)?.first ?: return
         val node = nodeByKey(node8) ?: return
-        if (client.cachedNode(node.id) == null) runCatching { client.resolveInvite(node.code) }
+        if (client.cachedNode(node.id) == null) runCatching { client.resolveAny(node.code) }
     }
 
     private suspend inline fun <T> io(crossinline block: suspend () -> T): Result<T> =

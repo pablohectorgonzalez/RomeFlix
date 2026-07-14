@@ -96,8 +96,8 @@ class ServersViewModel(private val container: AppContainer) : ViewModel() {
 
     fun addP2pCode(code: String, onSuccess: () -> Unit) {
         val trimmed = code.trim()
-        if (!trimmed.startsWith(RomeFlixConstants.INVITE_PREFIX)) {
-            local.value = ConnectFlags(error = "El código debe empezar por RFX1-")
+        if (trimmed.isEmpty()) {
+            local.value = ConnectFlags(error = "Pega el código del nodo (8 caracteres o un código RFX1-)")
             return
         }
         local.value = ConnectFlags(connecting = true)

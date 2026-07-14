@@ -120,6 +120,24 @@ class TorrentEngine(
     // --- public API -------------------------------------------------------------
 
     /**
+     * Resolve a BEP44 mutable DHT item by its 32-byte ed25519 public key (empty
+     * salt), blocking up to [timeoutSeconds]. Returns the stored value bytes, or
+     * null if the DHT has no item / times out. Used to resolve a node's record
+     * from its short code (the public key is derived from the code).
+     */
+    fun dhtGetMutable(publicKey: ByteArray, timeoutSeconds: Int): ByteArray? {
+        ensureStarted()
+        return try {
+            val item = session.dhtGetItem(publicKey, ByteArray(0), timeoutSeconds) ?: return null
+            val entry = item.item ?: return null
+            // The value was stored as a raw byte string; recover it as bytes.
+            entry.string()?.toByteArray(Charsets.UTF_8)
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
+    /**
      * Add (or reuse) a torrent for [magnet] and block until its metadata is ready
      * and the target file is selected. Returns the 40-hex infoHash used as the key
      * everywhere else. Throws [StreamLimitException] or [TorrentException].

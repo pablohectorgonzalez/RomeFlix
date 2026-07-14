@@ -98,8 +98,11 @@ async function createNode(env) {
     fs.writeFileSync(tmp, JSON.stringify(signed, null, 2), 'utf8');
     fs.renameSync(tmp, catalogPath);
     catalogInfoHash = await seeder.seedCatalog(catalogPath);
-    // Best-effort BEP44 publish of the latest catalog pointer.
+    // Best-effort BEP44 publish: (1) latest catalog pointer under the node key,
+    // (2) the full node record under the short-code-derived key so the 8-char
+    // code resolves this node from the DHT alone (no central directory).
     dht.publish(identity, catalogInfoHash).catch(() => {});
+    dht.publishNodeRecord(identity, catalogInfoHash, seeder.trackers).catch(() => {});
     return catalogInfoHash;
   }
 

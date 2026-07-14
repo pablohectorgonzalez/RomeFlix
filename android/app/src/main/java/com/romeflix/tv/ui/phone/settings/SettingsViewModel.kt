@@ -76,8 +76,8 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun addNode(code: String) {
         val trimmed = code.trim()
-        if (!trimmed.startsWith("RFX1-")) {
-            notify("El código debe empezar por RFX1-")
+        if (trimmed.isEmpty()) {
+            notify("Pega el código del nodo (8 caracteres o un código RFX1-)")
             return
         }
         viewModelScope.launch {

@@ -156,7 +156,7 @@ fun SettingsScreen(
             if (state.meshNodes.isEmpty()) {
                 item {
                     Text(
-                        "No hay nodos P2P. Añade uno con un código de invitación RFX1-… para reproducir sin depender del servidor.",
+                        "No hay nodos P2P. Añade uno con el código de 8 caracteres de otro nodo para reproducir sin depender del servidor.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = RomeFlixTvColors.Muted,
                         modifier = Modifier.padding(vertical = 6.dp),
@@ -245,7 +245,7 @@ private fun AddMeshDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     val codeFocus = remember { FocusRequester() }
     TvDialog(title = "Añadir nodo P2P", onDismiss = onDismiss) {
         Text(
-            "Pega un código de invitación RFX1-… para unirte al enjambre.",
+            "Escribe el código de 8 caracteres del nodo para unirte al enjambre.",
             style = MaterialTheme.typography.bodyMedium,
             color = RomeFlixTvColors.Muted,
         )
@@ -253,7 +253,7 @@ private fun AddMeshDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
         TvTextField(
             value = code,
             onValueChange = { code = it },
-            placeholder = "RFX1-…",
+            placeholder = "8 caracteres o RFX1-…",
             focusRequester = codeFocus,
             imeAction = ImeAction.Done,
             onImeAction = { onConfirm(code) },

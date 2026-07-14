@@ -1,9 +1,12 @@
 package com.romeflix.tv.p2p
 
+import android.util.Base64
 import com.romeflix.tv.core.Card
 import com.romeflix.tv.core.PlaybackSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
@@ -45,6 +48,65 @@ class MeshClient(
             is InviteResult.Ok -> resolveNode(r.invite)
             is InviteResult.Error -> throw MeshException(r.message)
         }
+    }
+
+    /**
+     * Resolve a node from its 8-char short code — fully decentralized, no server.
+     * Derives the code's rendezvous public key, reads the node's record from the
+     * DHT (BEP44) at `sha1(codePub)`, verifies the record's public key hashes back
+     * to the typed code (anti-spoof), then resolves its catalog like an invite.
+     */
+    suspend fun resolveByCode(rawCode: String): MeshNode = withContext(Dispatchers.IO) {
+        val code = MeshCode.normalize(rawCode)
+        if (!MeshCode.looksLikeCode(code)) throw MeshException("El código debe tener 8 caracteres")
+        engine.start()
+        server.startServer()
+
+        val codePub = MeshCode.codePublicKey(code)
+        val bytes = engine.dhtGetMutable(codePub, CODE_RESOLVE_TIMEOUT_SEC)
+            ?: throw MeshException("No se encontró el nodo \"$code\" en la red. ¿Está encendido y con internet?")
+
+        val record = try {
+            JSONObject(String(bytes, Charsets.UTF_8))
+        } catch (t: Throwable) {
+            throw MeshException("La ficha del nodo es ilegible")
+        }
+        val pkB64 = record.optString("pk", "")
+        if (pkB64.isEmpty()) throw MeshException("La ficha del nodo no trae clave pública")
+        val rawPk = try {
+            Base64.decode(pkB64, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        } catch (t: Throwable) {
+            throw MeshException("Clave pública inválida en la ficha del nodo")
+        }
+        if (rawPk.size != 32) throw MeshException("Clave pública inválida en la ficha del nodo")
+        // Bind the code to the key: reject any record whose key does not hash to it.
+        if (MeshCode.codeForPublicKey(rawPk) != code) {
+            throw MeshException("La ficha no corresponde al código (posible suplantación)")
+        }
+
+        val cat = record.optString("cat", "")
+        val name = record.optString("name", "").ifBlank { code }
+        val trackers = mutableListOf<String>()
+        (record.optJSONArray("tr") ?: JSONArray()).let { arr ->
+            for (i in 0 until arr.length()) arr.optString(i, "").takeIf { it.isNotBlank() }?.let(trackers::add)
+        }
+        val idHex = rawPk.joinToString("") { "%02x".format(it) }
+        val invite = Invite(
+            id = idHex,
+            node8 = idHex.take(8),
+            pk = pkB64,
+            rawPublicKey = rawPk,
+            name = name,
+            cat = cat,
+            trackers = trackers
+        )
+        resolveNode(invite)
+    }
+
+    /** Resolve from either an 8-char short code (via the DHT) or an RFX1- invite. */
+    suspend fun resolveAny(codeOrInvite: String?): MeshNode {
+        val s = codeOrInvite?.trim().orEmpty()
+        return if (MeshCode.looksLikeCode(s)) resolveByCode(s) else resolveInvite(s)
     }
 
     /** Resolve a node from an already-parsed [Invite]. */
@@ -136,5 +198,6 @@ class MeshClient(
     companion object {
         private const val MAX_CATALOG_BYTES = 4L * 1024 * 1024 // 4 MiB
         private const val CATALOG_TIMEOUT_MS = 90_000L
+        private const val CODE_RESOLVE_TIMEOUT_SEC = 20 // DHT BEP44 get is slow
     }
 }

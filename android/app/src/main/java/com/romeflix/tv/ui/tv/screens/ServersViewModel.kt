@@ -77,7 +77,7 @@ class ServersViewModel(private val deps: TvDependencies) : ViewModel() {
 
     fun addMeshNode(code: String, onAdded: () -> Unit) {
         if (code.isBlank()) {
-            _state.update { it.copy(message = "Pega un código RFX1-…") }
+            _state.update { it.copy(message = "Escribe el código del nodo (8 caracteres)") }
             return
         }
         viewModelScope.launch {

@@ -232,9 +232,9 @@ private fun MeshCodeDialog(
     var code by remember { mutableStateOf("") }
     val codeFocus = remember { FocusRequester() }
 
-    TvDialog(title = "Modo P2P — pega un código", onDismiss = onDismiss) {
+    TvDialog(title = "Modo P2P — escribe el código del nodo", onDismiss = onDismiss) {
         Text(
-            "Pega un código de invitación RFX1-… para unirte al enjambre y reproducir directamente desde otros nodos, sin depender del Pi.",
+            "Escribe el código de 8 caracteres del nodo (o un código RFX1-) para unirte al enjambre y reproducir directamente, sin depender del Pi.",
             style = MaterialTheme.typography.bodyMedium,
             color = RomeFlixTvColors.Muted,
         )
@@ -242,7 +242,7 @@ private fun MeshCodeDialog(
         TvTextField(
             value = code,
             onValueChange = { code = it },
-            placeholder = "RFX1-…",
+            placeholder = "8 caracteres o RFX1-…",
             focusRequester = codeFocus,
             imeAction = ImeAction.Done,
             onImeAction = { onConfirm(code) },

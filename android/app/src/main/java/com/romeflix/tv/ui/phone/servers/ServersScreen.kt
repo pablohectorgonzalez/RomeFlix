@@ -185,7 +185,7 @@ private fun P2pCodeForm(enabled: Boolean, onSubmit: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel("Modo P2P (sin servidor)")
         Text(
-            "Pega un código de invitación RFX1- para reproducir directo desde la malla.",
+            "Escribe el código de 8 caracteres del nodo (o un código RFX1-) para reproducir directo desde la malla.",
             color = RfxOnSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
         )
@@ -193,7 +193,7 @@ private fun P2pCodeForm(enabled: Boolean, onSubmit: (String) -> Unit) {
             value = code,
             onValueChange = { code = it },
             singleLine = true,
-            label = { Text("Código RFX1-…") },
+            label = { Text("Código del nodo (8 caracteres)") },
             modifier = Modifier.fillMaxWidth(),
             colors = rfxTextFieldColors(),
         )
