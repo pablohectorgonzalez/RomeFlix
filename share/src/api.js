@@ -130,6 +130,7 @@ function createHandler(ctx) {
     sendJson(res, 200, {
       nodeId: identity.id,
       node8: identity.node8,
+      code: identity.code,
       name: identity.name,
       sharingCount: seeder.listShares().length,
       peerCount: peers.peerCount(),
@@ -143,6 +144,7 @@ function createHandler(ctx) {
     sendJson(res, 200, {
       id: identity.id,
       node8: identity.node8,
+      code: identity.code,
       name: identity.name,
       inviteCode: code,
       link: ctx.inviteLink(code)
@@ -159,6 +161,7 @@ function createHandler(ctx) {
     return sendJson(res, 200, {
       id: identity.id,
       node8: identity.node8,
+      code: identity.code,
       name: identity.name,
       inviteCode: code,
       link: ctx.inviteLink(code)

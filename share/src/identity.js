@@ -18,6 +18,35 @@ function rawPublicKeyFromKeyObject(publicKey) {
   return der.subarray(der.length - 32);
 }
 
+// Crockford base32 (no I, L, O, U): unambiguous when read aloud or typed on a
+// TV remote. 5 bytes -> exactly 8 characters.
+const MESH_CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+function base32Crockford(bytes) {
+  let bits = 0;
+  let value = 0;
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) {
+    value = (value << 8) | bytes[i];
+    bits += 8;
+    while (bits >= 5) {
+      out += MESH_CODE_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+    value &= (1 << bits) - 1;
+  }
+  if (bits > 0) out += MESH_CODE_ALPHABET[(value << (5 - bits)) & 31];
+  return out;
+}
+
+// The node's short code: 8-char base32 of the first 40 bits of sha256(pubkey).
+// Stable, unique per node, and cryptographically bound to the key — a resolver
+// re-derives it from the record's public key to reject spoofed rendezvous data.
+function codeForPublicKey(rawPublicKey) {
+  const digest = crypto.createHash('sha256').update(rawPublicKey).digest();
+  return base32Crockford(digest.subarray(0, 5));
+}
+
 // A friendly default node name from the machine hostname: just the first label,
 // title-cased, so a DHCP FQDN like "customer.foo.isp.net" becomes "RomeFlix de
 // Customer" instead of leaking the whole ISP hostname into invite codes.
@@ -56,6 +85,8 @@ class Identity {
     this.rawPublicKey = rawPublicKeyFromKeyObject(publicKey);
     this.id = this.rawPublicKey.toString('hex'); // 64 hex chars
     this.node8 = this.id.slice(0, 8);
+    this.code = codeForPublicKey(this.rawPublicKey); // 8-char short code
+
     this.name = meta.name;
     this.createdAt = meta.createdAt;
     this._keyPath = meta.keyPath;
@@ -135,5 +166,8 @@ module.exports = {
   loadOrCreateIdentity,
   publicKeyObjectFromRaw,
   rawPublicKeyFromKeyObject,
+  codeForPublicKey,
+  base32Crockford,
+  MESH_CODE_ALPHABET,
   ED25519_SPKI_PREFIX
 };

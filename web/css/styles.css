@@ -1751,3 +1751,15 @@ input, select {
 @media (max-width: 720px) {
   .show-poster { display: none; }
 }
+
+/* Mesh short code (8-char node id shown on the "Red / Malla" page) */
+.mesh-code-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mesh-shortcode {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 2rem; font-weight: 700; letter-spacing: 0.25em;
+  color: #e50914; background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.14); border-radius: 10px;
+  padding: 10px 18px; user-select: all;
+}
+.mesh-advanced { margin-top: 4px; }
+.mesh-advanced summary { cursor: pointer; color: #9aa0aa; font-size: 0.85rem; padding: 4px 0; }

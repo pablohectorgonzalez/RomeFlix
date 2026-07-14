@@ -45,7 +45,26 @@ vinculante y extiende [CONTRACT.md](CONTRACT.md).
 - Nombre del nodo: por defecto el hostname; editable. Se persiste en `<meshData>/node.json`
   `{ id, name, createdAt }`.
 
-## Código de invitación
+## Código corto de nodo (identificador único, visible en la web)
+
+- **`code`** = 8 caracteres base32 Crockford (alfabeto `0123456789ABCDEFGHJKMNPQRSTVWXYZ`,
+  sin I/L/O/U) de los primeros 40 bits de `sha256(pubkey)`. Estable, único por nodo, derivado
+  (sin estado extra). Es el identificador que se muestra en la web (**Red / Malla → "Tu código
+  RomeFlix"**) y se teclea en el móvil/TV. Se expone en `GET /api/mesh/identity` y `/api/status`.
+- **Solo resuelve al nodo** (no lleva catálogo): el código → cita en el DHT de BitTorrent → ficha
+  del nodo `{ pk, cat, name, tr }`; el resto (catálogo, media) sigue por magnets/infoHash (torrent).
+- **Rendezvous (BEP44):** el nodo publica su ficha firmada bajo una clave ed25519 **derivada del
+  código**: `seed = sha256("romeflix-mesh-code:" + code)` → keypair; target = `sha1(codePub)`.
+  Quien teclea el código deriva el mismo `codePub`, hace `dht.get(sha1(codePub))`, obtiene la ficha
+  y **verifica que `base32(sha256(ficha.pk))[:8] == code`** (enlace criptográfico código↔clave; sin
+  esto se rechaza la ficha). Luego resuelve el catálogo con la `pk` real, como el flujo actual.
+- **Seguridad:** 40 bits ⇒ preimagen ~2^40 (aceptable para uso familiar; el código es un secreto
+  compartido de baja entropía, no una credencial). Documentarlo en la UI.
+- **Motor:** se mantiene **BitTorrent** (peerflix/jlibtorrent) para contenido; IPFS evaluado y
+  descartado por peor ergonomía de streaming y soporte Android. El código largo `RFX1-` (abajo)
+  queda como **respaldo interno** cuando el DHT no resuelve.
+
+## Código de invitación (largo, respaldo)
 
 - Contenido: `{ v:1, id, pk, name, cat, tr }` donde `pk` = clave pública raw en base64url,
   `cat` = infoHash del catálogo (40 hex, arranque), `tr` = lista de trackers embebidos.

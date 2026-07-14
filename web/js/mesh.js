@@ -325,16 +325,38 @@ function buildNodeSection(ctx, identity) {
       !ok);
   });
 
-  section.append(
-    el('div', { class: 'mesh-field' },
-      el('label', { for: 'mesh-node-name', text: 'Nombre del nodo' }),
-      el('div', { class: 'mesh-field-row' }, nameInput, saveBtn)),
+  // --- prominent short code: the 8 characters others type to add this node
+  const shortCodeValue = el('div', { class: 'mesh-shortcode', text: identity.code || '········' });
+  const copyShortBtn = el('button', { class: 'btn primary small', type: 'button' });
+  copyShortBtn.append(icon('copy'), 'Copiar código');
+  copyShortBtn.addEventListener('click', async () => {
+    const ok = await copyToClipboard(identity.code || '');
+    flashButton(copyShortBtn, ok ? '¡Copiado!' : 'Error');
+    showFeedback(feedback,
+      ok ? 'Código copiado al portapapeles.' : 'No se pudo copiar. Escríbelo a mano.',
+      !ok);
+  });
+
+  const details = el('details', { class: 'mesh-advanced' });
+  details.append(el('summary', { text: 'Código largo y enlace (respaldo)' }));
+  details.append(
     el('div', { class: 'mesh-field' },
       el('label', { for: 'mesh-invite-code', text: 'Código de invitación' }),
       el('div', { class: 'mesh-field-row' }, codeInput, copyCodeBtn)),
     el('div', { class: 'mesh-field' },
       el('label', { for: 'mesh-invite-link', text: 'Enlace' }),
       el('div', { class: 'mesh-field-row' }, linkInput, copyLinkBtn)),
+  );
+
+  section.append(
+    el('div', { class: 'mesh-field' },
+      el('label', { text: 'Tu código RomeFlix' }),
+      el('div', { class: 'mesh-code-row' }, shortCodeValue, copyShortBtn),
+      el('p', { class: 'mesh-hint', text: 'Comparte estos 8 caracteres para que te añadan desde otro dispositivo (celular o TV).' })),
+    el('div', { class: 'mesh-field' },
+      el('label', { for: 'mesh-node-name', text: 'Nombre del nodo' }),
+      el('div', { class: 'mesh-field-row' }, nameInput, saveBtn)),
+    details,
     feedback,
   );
 
