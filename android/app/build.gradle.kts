@@ -20,7 +20,7 @@ android {
         // x86_64 (the emulator). This keeps the APK small and avoids pulling
         // unavailable ABI variants of the jlibtorrent dependency.
         ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
 
@@ -122,6 +122,7 @@ dependencies {
     // --- P2P: native torrent engine, local HTTP bridge, ed25519 verification ---
     implementation(libs.jlibtorrent)
     implementation(libs.jlibtorrent.android.arm64)
+    implementation(libs.jlibtorrent.android.arm)
     implementation(libs.jlibtorrent.android.x8664)
     implementation(libs.nanohttpd)
     implementation(libs.bouncycastle.bcprov)

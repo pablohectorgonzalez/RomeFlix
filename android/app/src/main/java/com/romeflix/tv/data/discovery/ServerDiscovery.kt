@@ -3,6 +3,7 @@ package com.romeflix.tv.data.discovery
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
 import com.romeflix.tv.core.DiscoveredServer
 import com.romeflix.tv.core.RomeFlixConstants
 import com.romeflix.tv.core.Status
@@ -13,6 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,15 +59,38 @@ class ServerDiscovery(context: Context) {
     private sealed interface Event {
         data class Found(val info: NsdServiceInfo) : Event
         data class Lost(val info: NsdServiceInfo) : Event
+        // A server found by resolving the well-known `.local` hostname ourselves
+        // (fallback for hardware where NSD service discovery does not work).
+        data class FoundDirect(val name: String, val host: String, val port: Int) : Event
     }
 
     private var scope: CoroutineScope? = null
     private var listener: NsdManager.DiscoveryListener? = null
 
+    // WiFi hardware filters inbound multicast to save power, which silently drops
+    // the mDNS responses NSD relies on. Holding a MulticastLock while discovering
+    // is required for discovery to work at all on Wi-Fi (e.g. Android TV boxes).
+    private var multicastLock: WifiManager.MulticastLock? = null
+
+    private fun acquireMulticastLock() {
+        if (multicastLock != null) return
+        val wifi = appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+        multicastLock = wifi.createMulticastLock("romeflix-nsd").apply {
+            setReferenceCounted(false)
+            runCatching { acquire() }
+        }
+    }
+
+    private fun releaseMulticastLock() {
+        multicastLock?.let { lock -> runCatching { if (lock.isHeld) lock.release() } }
+        multicastLock = null
+    }
+
     /** Begin (or resume) LAN discovery. Idempotent. */
     @Synchronized
     fun start(serviceType: String = RomeFlixConstants.MDNS_SERVICE_TYPE) {
         if (listener != null) return
+        acquireMulticastLock()
         val workerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val events = Channel<Event>(Channel.UNLIMITED)
         // Worker owns `found` so its state is never touched concurrently.
@@ -98,7 +124,34 @@ class ServerDiscovery(context: Context) {
                         found.entries.removeAll { it.value.name == name }
                         if (found.size != before) _servers.value = found.values.toList()
                     }
+                    is Event.FoundDirect -> {
+                        val root = RomeFlixConstants.apiBaseUrl(event.host, event.port)
+                        if (!found.containsKey(root)) {
+                            found[root] = DiscoveredServer(name = event.name, host = event.host, port = event.port)
+                            _servers.value = found.values.toList()
+                        }
+                    }
                 }
+            }
+        }
+
+        // Fallback discovery: resolve the well-known `romeflix.local` hostname over
+        // mDNS ourselves and probe it. Covers hardware where NSD service discovery
+        // silently finds nothing (common on budget Android TV). Retries so a server
+        // that comes online later is still picked up.
+        workerScope.launch {
+            val host = RomeFlixConstants.DEFAULT_MDNS_HOST
+            val port = RomeFlixConstants.DEFAULT_SERVER_PORT
+            while (isActive) {
+                val alreadyFound = _servers.value.any { it.host == host }
+                if (!alreadyFound) {
+                    val ip = MdnsResolver.resolveA(host)
+                    if (ip != null) {
+                        val status = probe(ip, port)
+                        if (status != null) events.trySend(Event.FoundDirect(status.name, ip, port))
+                    }
+                }
+                delay(5000)
             }
         }
 
@@ -115,6 +168,7 @@ class ServerDiscovery(context: Context) {
         listener = null
         scope?.cancel()
         scope = null
+        releaseMulticastLock()
         _servers.value = emptyList()
     }
 

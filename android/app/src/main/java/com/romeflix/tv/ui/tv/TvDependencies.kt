@@ -36,6 +36,10 @@ interface TvDependencies {
     /** Servers currently announced on the LAN by NSD/mDNS (`_http._tcp`). */
     fun discoveredServers(): Flow<List<TvServer>>
 
+    /** Begin/stop LAN discovery (NSD + direct mDNS of `romeflix.local`). */
+    fun startDiscovery()
+    fun stopDiscovery()
+
     /** Servers the user has saved (DataStore). */
     fun savedServers(): Flow<List<TvServer>>
 
@@ -43,6 +47,9 @@ interface TvDependencies {
     fun activeServer(): Flow<TvServer?>
 
     suspend fun setActiveServer(baseUrl: String?)
+
+    /** Persist a discovered server (so the active-server lookup resolves it) and activate it. */
+    suspend fun useDiscoveredServer(server: TvServer)
 
     /** Persist a manually-typed server (host/IP + port). */
     suspend fun addManualServer(name: String, host: String, port: Int): Result<TvServer>

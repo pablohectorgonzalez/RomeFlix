@@ -24,6 +24,7 @@ class ServersViewModel(private val deps: TvDependencies) : ViewModel() {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
+        deps.startDiscovery()
         viewModelScope.launch {
             combine(deps.discoveredServers(), deps.savedServers()) { discovered, saved ->
                 // Hide discovered entries the user has already saved (match by baseUrl).
@@ -35,11 +36,15 @@ class ServersViewModel(private val deps: TvDependencies) : ViewModel() {
         }
     }
 
+    override fun onCleared() {
+        deps.stopDiscovery()
+    }
+
     fun clearMessage() = _state.update { it.copy(message = null) }
 
     fun selectServer(server: TvServer, onSelected: () -> Unit) {
         viewModelScope.launch {
-            deps.setActiveServer(server.baseUrl)
+            deps.useDiscoveredServer(server)
             onSelected()
         }
     }

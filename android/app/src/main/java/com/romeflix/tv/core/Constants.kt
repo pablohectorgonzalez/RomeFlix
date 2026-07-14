@@ -24,6 +24,10 @@ object RomeFlixConstants {
     /** NSD service type for the RomeFlix HTTP server. */
     const val MDNS_SERVICE_TYPE = "_http._tcp."
 
+    /** Well-known mDNS hostname a RomeFlix server announces (avahi). Resolved
+     *  directly by the app since Android often can't resolve `.local` itself. */
+    const val DEFAULT_MDNS_HOST = "romeflix.local"
+
     /* ---- profiles / progress ---- */
 
     const val MAX_PROFILES = 8

@@ -137,6 +137,9 @@ class AppContainer(context: Context) : TvDependencies {
     override fun discoveredServers(): Flow<List<TvServer>> =
         discovery.servers.map { list -> list.map { TvServer.fromHostPort(it.name, it.host, it.port) } }
 
+    override fun startDiscovery() = discovery.start()
+    override fun stopDiscovery() = discovery.stop()
+
     override fun savedServers(): Flow<List<TvServer>> =
         prefs.servers.map { list -> list.map(::toTvServer) }
 
@@ -152,6 +155,13 @@ class AppContainer(context: Context) : TvDependencies {
             prefs.upsertServer(SavedServer(id = tv.baseUrl, name = tv.name, host = tv.host, port = tv.port, manual = true))
             tv
         }
+
+    override suspend fun useDiscoveredServer(server: TvServer) {
+        // A discovered entry is not yet in the saved list, so activeServer (id → SavedServer)
+        // would resolve to null. Persist it first, then activate it.
+        prefs.upsertServer(SavedServer(id = server.baseUrl, name = server.name, host = server.host, port = server.port, manual = false))
+        prefs.setActiveServer(server.baseUrl)
+    }
 
     override suspend fun removeServer(baseUrl: String) = prefs.removeServer(baseUrl)
 
