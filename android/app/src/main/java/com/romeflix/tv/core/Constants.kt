@@ -86,8 +86,14 @@ object RomeFlixConstants {
     /** Absolute stream URL. [baseUrl] is an [apiBaseUrl] (ends with `api/`). */
     fun streamUrl(baseUrl: String, itemId: String, startSeconds: Double = 0.0, quality: String = "max"): String {
         val start = startSeconds.coerceAtLeast(0.0)
-        return "${baseUrl}stream/$itemId?start=$start&quality=$quality"
+        // client=android: le pide al servidor el archivo DIRECTO cuando el códec es
+        // reproducible por ExoPlayer, conservando TODAS las pistas de audio y
+        // subtítulos (para poder cambiar idioma/subtítulos en el reproductor).
+        return "${baseUrl}stream/$itemId?start=$start&quality=$quality&client=android"
     }
+
+    /** HLS master playlist (streaming adaptativo/ABR). [baseUrl] termina en `api/`. */
+    fun hlsMasterUrl(baseUrl: String, itemId: String): String = "${baseUrl}hls/$itemId/master.m3u8"
 
     fun posterUrl(baseUrl: String, itemId: String): String = "${baseUrl}poster/$itemId.jpg"
     fun backdropUrl(baseUrl: String, itemId: String): String = "${baseUrl}backdrop/$itemId.jpg"

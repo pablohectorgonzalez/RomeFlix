@@ -3,12 +3,15 @@ package com.romeflix.tv.di
 import android.content.Context
 import com.romeflix.tv.BuildConfig
 import com.romeflix.tv.core.Card
+import com.romeflix.tv.core.DiscoveredServer
 import com.romeflix.tv.core.ItemDetail
 import com.romeflix.tv.core.LibraryResponse
+import com.romeflix.tv.core.MeshIdentity
 import com.romeflix.tv.core.PlaybackSource
 import com.romeflix.tv.core.Progress
 import com.romeflix.tv.core.RomeFlixConstants
 import com.romeflix.tv.core.SavedServer
+import com.romeflix.tv.p2p.MeshCode
 import com.romeflix.tv.core.SeriesMeta
 import com.romeflix.tv.core.ShowDetail
 import com.romeflix.tv.core.Status
@@ -30,6 +33,7 @@ import com.romeflix.tv.ui.tv.model.TvServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -37,6 +41,8 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import java.util.concurrent.TimeUnit
+
+private const val MESH_LAN_TAG = "RfxMeshLan"
 
 /**
  * Manual dependency-injection root (no Hilt/kapt — deliberately, to keep the
@@ -109,7 +115,76 @@ class AppContainer(context: Context) : TvDependencies {
     private val meshClient: MeshClient by lazy { MeshClient(torrentEngine, localStreamServer) }
 
     /** On-device P2P repository (subscribe by RFX1- code, play from the swarm). */
-    val meshRepository: MeshRepository by lazy { MeshRepository(meshClient, prefs, json) }
+    val meshRepository: MeshRepository by lazy {
+        MeshRepository(meshClient, prefs, json, ::resolveMeshCodeViaLan)
+    }
+
+    /**
+     * Resolve an 8-char node code to its full RFX1- invite by asking the RomeFlix
+     * servers reachable on this LAN — the reliable, DHT-free path when the node is
+     * on the same network (its own web already serves this identity). Returns the
+     * matching node's `inviteCode`, or null when no local server owns that code (so
+     * [MeshRepository] falls back to the DHT rendezvous for the remote case).
+     */
+    /** A RomeFlix server reachable on the LAN, as a (name, host, port) triple. */
+    private data class LanCandidate(val name: String, val host: String, val port: Int) {
+        val apiBaseUrl: String get() = RomeFlixConstants.apiBaseUrl(host, port)
+    }
+
+    /**
+     * Discovered (mDNS) + saved servers, deduped by host:port, with a brief wait for
+     * the first mDNS result so a code entered on a fresh screen still finds the node.
+     */
+    private suspend fun lanCandidates(): List<LanCandidate> {
+        discovery.start()
+        var discovered = discovery.servers.value
+        var waitedMs = 0
+        while (discovered.isEmpty() && waitedMs < 3_000) {
+            delay(300); waitedMs += 300; discovered = discovery.servers.value
+        }
+        val saved = runCatching { prefs.servers.first() }.getOrDefault(emptyList())
+        val out = LinkedHashMap<String, LanCandidate>()
+        discovered.forEach { out.putIfAbsent("${it.host}:${it.port}", LanCandidate(it.name, it.host, it.port)) }
+        saved.forEach { out.putIfAbsent("${it.host}:${it.port}", LanCandidate(it.name, it.host, it.port)) }
+        return out.values.toList()
+    }
+
+    /** The LAN server whose mesh identity `code` equals [code], with its identity. */
+    private suspend fun matchLanCandidate(code: String): Pair<LanCandidate, MeshIdentity>? {
+        val target = code.trim().uppercase()
+        if (target.isEmpty() || !MeshCode.looksLikeCode(target)) return null
+        val candidates = lanCandidates()
+        android.util.Log.i(MESH_LAN_TAG, "matchLan($target): ${candidates.size} candidatos ${candidates.map { it.apiBaseUrl }}")
+        for (c in candidates) {
+            val ident = serverRepository.meshIdentity(c.apiBaseUrl).getOrNull()
+            if (ident == null) {
+                android.util.Log.i(MESH_LAN_TAG, "  ${c.apiBaseUrl} -> no alcanzable")
+                continue
+            }
+            android.util.Log.i(MESH_LAN_TAG, "  ${c.apiBaseUrl} -> code=${ident.code}")
+            if (ident.code?.trim()?.uppercase() == target) {
+                android.util.Log.i(MESH_LAN_TAG, "  ¡MATCH! ${c.apiBaseUrl}")
+                return c to ident
+            }
+        }
+        android.util.Log.i(MESH_LAN_TAG, "matchLan($target): sin coincidencia local")
+        return null
+    }
+
+    /** Resolve a short code to its RFX1- invite via a LAN server (P2P fallback path). */
+    private suspend fun resolveMeshCodeViaLan(code: String): String? =
+        matchLanCandidate(code)?.second?.inviteCode?.takeIf { it.isNotBlank() }
+
+    /**
+     * Resolve a short code to a reachable LAN server so the UI can connect to the
+     * node directly over HTTP (its full library, reliably) instead of the BitTorrent
+     * swarm — which does not connect peers here even on the same LAN. Returns null
+     * when no local node owns the code (→ remote P2P fallback).
+     */
+    suspend fun lanServerForCode(code: String): DiscoveredServer? =
+        matchLanCandidate(code)?.let { (c, ident) ->
+            DiscoveredServer(name = ident.name.ifBlank { c.name }, host = c.host, port = c.port)
+        }
 
     /** Unifies the server rows with the direct-P2P catalog into one Home feed. */
     val libraryRepository: LibraryRepository by lazy {

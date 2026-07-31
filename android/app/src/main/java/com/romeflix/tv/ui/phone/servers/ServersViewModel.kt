@@ -94,7 +94,13 @@ class ServersViewModel(private val container: AppContainer) : ViewModel() {
         )
     }
 
-    fun addP2pCode(code: String, onSuccess: () -> Unit) {
+    /**
+     * Add a node by its code. If the code belongs to a RomeFlix node reachable on
+     * this LAN, connect to it directly over HTTP ([onServer] → its full library) —
+     * reliable, and the media lives there. Only a remote code (no local owner)
+     * takes the BitTorrent P2P path ([onP2p] → the shared catalog).
+     */
+    fun addP2pCode(code: String, onServer: () -> Unit, onP2p: () -> Unit) {
         val trimmed = code.trim()
         if (trimmed.isEmpty()) {
             local.value = ConnectFlags(error = "Pega el código del nodo (8 caracteres o un código RFX1-)")
@@ -102,10 +108,18 @@ class ServersViewModel(private val container: AppContainer) : ViewModel() {
         }
         local.value = ConnectFlags(connecting = true)
         viewModelScope.launch {
+            container.lanServerForCode(trimmed)?.let { lan ->
+                val port = normalizePort(lan.port)
+                connect(
+                    SavedServer(id = originOf(lan.host, port), name = lan.name, host = lan.host, port = port),
+                    onServer,
+                )
+                return@launch
+            }
             runCatching { container.meshRepository.addNode(trimmed).getOrThrow() }
                 .onSuccess {
                     local.value = ConnectFlags()
-                    onSuccess()
+                    onP2p()
                 }
                 .onFailure {
                     local.value = ConnectFlags(error = it.message ?: "No se pudo añadir el nodo P2P")

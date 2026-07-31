@@ -64,6 +64,14 @@ fun PlayerScreen(
     val state by vm.state.collectAsState()
     var controlsVisible by remember { mutableStateOf(true) }
 
+    // Mantiene la pantalla encendida mientras se reproduce (evita que se apague
+    // a mitad de la película); la libera al pausar o al salir del reproductor.
+    val screenView = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(state.isPlaying) {
+        screenView.keepScreenOn = state.isPlaying
+        onDispose { screenView.keepScreenOn = false }
+    }
+
     BackHandler { onBack() }
 
     // Auto-hide the controls a few seconds after they appear while playing.
@@ -286,6 +294,7 @@ private fun modeLabel(mode: StreamMode): String = when (mode) {
     StreamMode.REMUX -> "Remux"
     StreamMode.TRANSCODE -> "Transcodificando"
     StreamMode.MESH -> "Malla P2P"
+    StreamMode.HLS -> "Auto"
     StreamMode.UNKNOWN -> ""
 }
 

@@ -13,6 +13,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.romeflix.tv.core.Card
@@ -199,8 +200,21 @@ class RomeFlixPlayer(
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(CONNECT_TIMEOUT_MS)
             .setReadTimeoutMs(READ_TIMEOUT_MS)
+        // Búfer grande para absorber los baches de un WiFi con señal débil: se
+        // adelanta hasta ~3 min y, tras un corte, recarga 15 s antes de reanudar
+        // (menos traqueteos repetidos que reanudar con solo 5 s).
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 60_000,
+                /* maxBufferMs = */ 180_000,
+                /* bufferForPlaybackMs = */ 5_000,
+                /* bufferForPlaybackAfterRebufferMs = */ 15_000,
+            )
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
         ExoPlayer.Builder(appContext)
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            .setLoadControl(loadControl)
             .build()
             .apply {
                 setAudioAttributes(
@@ -271,16 +285,18 @@ class RomeFlixPlayer(
 
         when (source) {
             is PlaybackSource.Server -> scope.launch {
-                val resolved = knownMode ?: probeMode(source.baseUrl, source.itemId)
-                mode = resolved
-                virtual = resolved.usesVirtualTimeline
-                isMesh = resolved == StreamMode.MESH
+                // Reproducción ADAPTATIVA por defecto (HLS/ABR): ExoPlayer mide el
+                // ancho de banda y salta de calidad al vuelo, como Netflix/YouTube.
+                // El seek es nativo dentro del HLS (pide los segmentos que necesita).
+                mode = StreamMode.HLS
+                virtual = false
+                isMesh = false
                 _state.update {
                     it.copy(
-                        mode = resolved,
-                        virtualTimeline = virtual,
-                        isMesh = isMesh,
-                        qualitySelectorAvailable = virtual && !isMesh
+                        mode = StreamMode.HLS,
+                        virtualTimeline = false,
+                        isMesh = false,
+                        qualitySelectorAvailable = true
                     )
                 }
                 loadStream(source.startSeconds)
@@ -357,7 +373,9 @@ class RomeFlixPlayer(
         } else {
             offset = 0.0
             url = when (source) {
-                is PlaybackSource.Server -> MediaUrls.stream(source.baseUrl, source.itemId)
+                is PlaybackSource.Server ->
+                    if (mode == StreamMode.HLS) MediaUrls.hlsMaster(source.baseUrl, source.itemId)
+                    else MediaUrls.stream(source.baseUrl, source.itemId)
                 is PlaybackSource.MeshDirect -> meshUrl ?: return
             }
             startMs = if (pos > 0.5) (pos * 1000).toLong() else 0L
@@ -421,6 +439,19 @@ class RomeFlixPlayer(
      */
     fun setQuality(quality: Quality) {
         if (quality == this.quality) return
+        // HLS/ABR: no se recarga el stream; se fija el techo de resolución y el
+        // selector adaptativo elige la mejor variante por debajo de él. "Máxima"
+        // (param no numérico) quita el techo → adaptación libre en toda la escalera.
+        if (mode == StreamMode.HLS) {
+            this.quality = quality
+            _state.update { it.copy(quality = quality) }
+            val maxHeight = quality.param.toIntOrNull()
+            val builder = exoPlayer.trackSelectionParameters.buildUpon()
+            if (maxHeight == null) builder.clearVideoSizeConstraints()
+            else builder.setMaxVideoSize(Int.MAX_VALUE, maxHeight)
+            exoPlayer.trackSelectionParameters = builder.build()
+            return
+        }
         if (!virtual || isMesh) return
         this.quality = quality
         _state.update { it.copy(quality = quality) }

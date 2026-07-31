@@ -20,11 +20,13 @@ enum class StreamMode(val wire: String) {
     REMUX("remux"),
     TRANSCODE("transcode"),
     MESH("mesh"),
+    HLS("hls"),
     UNKNOWN("unknown");
 
-    /** True when the player must drive a virtual timeline instead of native seek. */
+    /** True when the player must drive a virtual timeline instead of native seek.
+     *  HLS seeks natively too: ExoPlayer requests the segments it needs. */
     val usesVirtualTimeline: Boolean
-        get() = this != DIRECT && this != MESH
+        get() = this != DIRECT && this != MESH && this != HLS
 
     companion object {
         /** Response header the server sets (mirrors RomeFlixConstants.MODE_HEADER). */

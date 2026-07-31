@@ -3,6 +3,7 @@ package com.romeflix.tv.p2p
 import com.frostwire.jlibtorrent.Priority
 import com.frostwire.jlibtorrent.SessionManager
 import com.frostwire.jlibtorrent.SettingsPack
+import com.frostwire.jlibtorrent.Sha1Hash
 import com.frostwire.jlibtorrent.TorrentHandle
 import com.frostwire.jlibtorrent.TorrentInfo
 import com.frostwire.jlibtorrent.alerts.AddTorrentAlert
@@ -313,12 +314,18 @@ class TorrentEngine(
             if (deleteFiles) File(streamsDir, infoHash).deleteRecursively()
             return
         }
-        ts.handle?.let { h ->
-            try {
-                session.remove(h)
-            } catch (t: Throwable) {
-                // ignore
+        // Drop the alert-backed handle (its native torrent_handle may already be
+        // freed — calling is_valid()/remove() on it SIGSEGVs, which no try/catch can
+        // trap). Remove via a FRESH handle looked up from the session instead: find()
+        // returns a session-owned handle that is always safe to validate and remove.
+        ts.handle = null
+        try {
+            if (session.isRunning) {
+                val fresh = session.find(Sha1Hash(infoHash))
+                if (fresh != null && fresh.isValid) session.remove(fresh)
             }
+        } catch (t: Throwable) {
+            // ignore
         }
         // Wake any waiters blocked on pieces so their reads fail fast.
         ts.wakeAll()

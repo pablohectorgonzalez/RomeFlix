@@ -37,6 +37,7 @@ data class MeshIdentity(
     val id: String,
     val node8: String,
     val name: String,
+    val code: String? = null,
     val inviteCode: String? = null,
     val link: String? = null
 )

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,6 +43,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -138,6 +140,14 @@ fun PlayerScreen(
         if (!showOptions) runCatching { rootFocus.requestFocus() }
     }
     LaunchedEffect(Unit) { runCatching { rootFocus.requestFocus() } }
+
+    // Evita que la TV se duerma durante la reproducción (mantiene la pantalla
+    // encendida mientras se reproduce; la libera al pausar o al salir).
+    val screenView = LocalView.current
+    DisposableEffect(state.isPlaying) {
+        screenView.keepScreenOn = state.isPlaying
+        onDispose { screenView.keepScreenOn = false }
+    }
 
     BackHandler { onBack() }
 
@@ -312,6 +322,7 @@ private fun ModeBadge(mode: StreamMode) {
         StreamMode.REMUX -> "Remux"
         StreamMode.TRANSCODE -> "Transcode"
         StreamMode.MESH -> "P2P"
+        StreamMode.HLS -> "Auto"
         StreamMode.UNKNOWN -> "Directo"
     }
     Box(

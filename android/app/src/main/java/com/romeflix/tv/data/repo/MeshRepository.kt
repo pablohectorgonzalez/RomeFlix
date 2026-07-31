@@ -7,6 +7,7 @@ import com.romeflix.tv.core.RomeFlixConstants
 import com.romeflix.tv.data.prefs.PreferencesStore
 import com.romeflix.tv.p2p.InviteResult
 import com.romeflix.tv.p2p.MeshClient
+import com.romeflix.tv.p2p.MeshCode
 import com.romeflix.tv.p2p.MeshException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -30,7 +31,13 @@ import kotlinx.serialization.json.Json
 class MeshRepository(
     private val client: MeshClient,
     private val preferences: PreferencesStore,
-    @Suppress("unused") private val json: Json // reserved for future catalog caching
+    @Suppress("unused") private val json: Json, // reserved for future catalog caching
+    /**
+     * Resolves an 8-char node code to its RFX1- invite via a RomeFlix server on
+     * the LAN (reliable, no DHT), or null when none matches. Injected by the DI
+     * root; defaults to a no-op so tests/headless use fall straight to the DHT.
+     */
+    private val resolveCodeViaLan: suspend (String) -> String? = { null }
 ) {
 
     /** Subscribed nodes, reactive to add/remove. */
@@ -60,9 +67,10 @@ class MeshRepository(
      */
     suspend fun addNode(inviteCode: String): Result<MeshNode> = io {
         val code = inviteCode.trim()
-        // Accepts an RFX1- invite OR an 8-char short code (resolved via the DHT).
+        // Accepts an RFX1- invite OR an 8-char short code. A short code resolves
+        // via the LAN first (a local server owning it), then the DHT rendezvous.
         // Downloads + verifies the signed catalog (throws on any failure).
-        val resolved = client.resolveAny(code)
+        val resolved = resolveNodeFrom(code)
         val node = MeshNode(
             node8 = resolved.node8,
             id = resolved.id,
@@ -83,7 +91,7 @@ class MeshRepository(
     /** Re-resolve a node's catalog and refresh its persisted summary. */
     suspend fun refreshNode(node8OrId: String): Result<MeshNode> = io {
         val node = nodeByKey(node8OrId) ?: throw MeshException("Nodo P2P no encontrado")
-        val resolved = client.resolveAny(node.code)
+        val resolved = resolveNodeFrom(node.code)
         val updated = node.copy(name = resolved.name)
         preferences.upsertMeshNode(updated)
         updated
@@ -129,14 +137,34 @@ class MeshRepository(
     /** Cards for one node; empty (not throwing) when its catalog cannot resolve. */
     private suspend fun cardsFor(node: MeshNode): List<Card> {
         client.cachedNode(node.id)?.let { return it.items }
-        return runCatching { client.resolveAny(node.code) }.getOrNull()?.items ?: emptyList()
+        return runCatching { resolveNodeFrom(node.code) }.getOrNull()?.items ?: emptyList()
     }
 
     /** Ensure the node owning [cardId] is resolved so its refs/items are available. */
     private suspend fun ensureResolved(cardId: String) {
         val node8 = RomeFlixConstants.parseMeshId(cardId)?.first ?: return
         val node = nodeByKey(node8) ?: return
-        if (client.cachedNode(node.id) == null) runCatching { client.resolveAny(node.code) }
+        if (client.cachedNode(node.id) == null) runCatching { resolveNodeFrom(node.code) }
+    }
+
+    /**
+     * Resolve a stored code/invite to a verified node. An 8-char short code tries
+     * the LAN first ([resolveCodeViaLan] → a local server's RFX1- invite), then the
+     * DHT rendezvous; a full RFX1- invite resolves directly.
+     */
+    private suspend fun resolveNodeFrom(codeOrInvite: String): com.romeflix.tv.p2p.MeshNode {
+        val s = codeOrInvite.trim()
+        if (MeshCode.looksLikeCode(s)) {
+            android.util.Log.i("RfxMeshLan", "resolveNodeFrom: '$s' es código corto -> intento LAN primero")
+            resolveCodeViaLan(s)?.let { invite ->
+                android.util.Log.i("RfxMeshLan", "resolveNodeFrom: resuelto por LAN, obteniendo catálogo P2P")
+                return client.resolveInvite(invite)
+            }
+            android.util.Log.i("RfxMeshLan", "resolveNodeFrom: LAN falló -> DHT resolveByCode('$s')")
+            return client.resolveByCode(s)
+        }
+        android.util.Log.i("RfxMeshLan", "resolveNodeFrom: '$s' tratado como invite RFX1-")
+        return client.resolveInvite(s)
     }
 
     private suspend inline fun <T> io(crossinline block: suspend () -> T): Result<T> =

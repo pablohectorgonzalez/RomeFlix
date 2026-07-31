@@ -107,7 +107,7 @@ fun ServersScreen(
         }
 
         ManualServerForm(enabled = !state.connecting, onSubmit = { host -> vm.connectManual(host) { onConnected() } })
-        P2pCodeForm(enabled = !state.connecting, onSubmit = { code -> vm.addP2pCode(code) { onP2pConnected() } })
+        P2pCodeForm(enabled = !state.connecting, onSubmit = { code -> vm.addP2pCode(code, onServer = onConnected, onP2p = onP2pConnected) })
 
         if (state.connecting) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -185,7 +185,7 @@ private fun P2pCodeForm(enabled: Boolean, onSubmit: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel("Modo P2P (sin servidor)")
         Text(
-            "Escribe el código de 8 caracteres del nodo (o un código RFX1-) para reproducir directo desde la malla.",
+            "Escribe el código de 8 caracteres del nodo (o un código RFX1-). En tu red se conecta directo al nodo; fuera de ella, por la malla P2P.",
             color = RfxOnSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
         )

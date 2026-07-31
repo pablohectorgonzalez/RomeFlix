@@ -25,6 +25,10 @@ object MediaUrls {
     fun stream(baseUrl: String, itemId: String, startSeconds: Double = 0.0, quality: String = "max"): String =
         RomeFlixConstants.streamUrl(apiBase(baseUrl), itemId, startSeconds, quality)
 
+    /** HLS master playlist for adaptive (ABR) playback of a server item. */
+    fun hlsMaster(baseUrl: String, itemId: String): String =
+        RomeFlixConstants.hlsMasterUrl(apiBase(baseUrl), itemId)
+
     fun poster(baseUrl: String, itemId: String): String =
         RomeFlixConstants.posterUrl(apiBase(baseUrl), itemId)
 
