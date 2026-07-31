@@ -617,7 +617,16 @@ class Scanner {
       const full = path.join(showsDir, entry.name);
       if (entry.isDirectory()) {
         const { title: showTitle, year: showYear } = parseName(entry.name);
-        await this._scanShowFolder(root, full, showTitle, showYear, null, out, 0);
+        // A show whose subfolders are "<show> - <stage>" variants (e.g. Initial D /
+        // Initial D - 1st Stage / Initial D - Battle Stage) is ONE series whose
+        // seasons are those stages: map each to a season (1st→1, Final/Battle→named
+        // fallback) instead of collapsing every episode into "Temporada 1".
+        const childEntries = await this._readDirEntries(full);
+        if (childEntries && this._isSeriesWithSeasons(full, childEntries)) {
+          await this._addSeriesWithSeasons(root, full, childEntries, out, 1);
+        } else {
+          await this._scanShowFolder(root, full, showTitle, showYear, null, out, 0);
+        }
       } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
         // Episode file directly under the shows root: derive the show from the name.
         const base = path.basename(entry.name, path.extname(entry.name));
