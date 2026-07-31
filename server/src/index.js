@@ -15,6 +15,7 @@ const { createApiRouter } = require('./api');
 const { MetadataCache, MetaState, TmdbProvider, JikanProvider, AniListProvider } = require('./metadata');
 const { Enricher } = require('./enricher');
 const streaming = require('./streaming');
+const hls = require('./hls');
 const thumbnails = require('./thumbnails');
 const pkg = require('../package.json');
 
@@ -140,6 +141,7 @@ function main() {
     scanner.stop();
     enricher.stop();
     streaming.killAllProcesses();
+    hls.killAll();
     thumbnails.killAllProcesses();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000).unref();

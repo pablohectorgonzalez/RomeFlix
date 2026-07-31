@@ -16,12 +16,26 @@ const { spawn, execFile } = require('child_process');
 const DIRECT_CONTAINERS = new Set(['mp4', 'mov', 'webm']);
 const COMPAT_VIDEO = new Set(['h264', 'vp9', 'av1']);
 const COMPAT_AUDIO = new Set(['aac', 'mp3', 'opus', 'vorbis']);
+// Audio codecs safe to stream-copy INTO a fragmented MP4 (a subset of COMPAT_AUDIO;
+// opus/vorbis are playable but not cleanly muxable into MP4, so they get re-encoded).
+const COPY_SAFE_AUDIO = new Set(['aac', 'mp3']);
+// Video codecs a full native player (ExoPlayer/Android) decodes on its own. For
+// those clients we serve the file DIRECTO — todas las pistas de audio y subtítulos
+// intactas, para poder cambiar idioma/subtítulos — sin remuxar a una sola pista.
+const FULL_PLAYER_VIDEO = new Set([
+  'h264', 'hevc', 'h265', 'vp8', 'vp9', 'av1',
+  'mpeg4', 'msmpeg4v3', 'mpeg2video', 'mpeg1video',
+]);
 const MAX_TRANSCODES = 2;
 
 const MIME_BY_CONTAINER = {
   mp4: 'video/mp4',
   mov: 'video/mp4', // ISO-BMFF family: browsers play it better as video/mp4
-  webm: 'video/webm'
+  webm: 'video/webm',
+  matroska: 'video/x-matroska', // el scanner guarda .mkv como 'matroska'
+  avi: 'video/x-msvideo',
+  mpeg: 'video/mpeg',
+  mpegts: 'video/mp2t',
 };
 
 let encoderPromise = null;
@@ -78,12 +92,21 @@ function codecsCompatible(item) {
  * Decide the playback mode. An explicit downscale request (quality lower
  * than the source height) forces a transcode even for compatible codecs.
  */
-function chooseMode(item, qualityHeight) {
+function chooseMode(item, qualityHeight, opts = {}) {
   const container = String(item.container || '').toLowerCase();
+  const vcodec = String(item.vcodec || '').toLowerCase();
   const compatible = codecsCompatible(item);
-  if (compatible && DIRECT_CONTAINERS.has(container)) return 'direct';
   const wantsDownscale = qualityHeight !== null &&
     Number.isFinite(item.height) && qualityHeight < item.height;
+
+  // Cliente con reproductor pleno (ExoPlayer/Android): si puede con el video y no
+  // se pidió bajar la calidad, se sirve el archivo TAL CUAL, con todas sus pistas
+  // de audio y subtítulos. El remux/transcode solo dejaría una pista sin subs.
+  if (opts.fullPlayer && !wantsDownscale && (!vcodec || FULL_PLAYER_VIDEO.has(vcodec))) {
+    return 'direct';
+  }
+
+  if (compatible && DIRECT_CONTAINERS.has(container)) return 'direct';
   if (compatible && !wantsDownscale) return 'remux';
   return 'transcode';
 }
@@ -140,7 +163,11 @@ async function handleStream(req, res, item, config) {
   }
 
   const quality = parseQuality(req.query.quality);
-  const mode = chooseMode(item, quality);
+  // Reproductor pleno: el cliente Android (o cualquiera cuyo UA sea ExoPlayer)
+  // pide el archivo directo para conservar todas las pistas de audio/subtítulos.
+  const fullPlayer = String(req.query.client || '').toLowerCase() === 'android'
+    || /ExoPlayer/i.test(req.headers['user-agent'] || '');
+  const mode = chooseMode(item, quality, { fullPlayer });
 
   if (mode === 'direct') return serveDirect(req, res, item, stat.size);
 
@@ -202,21 +229,44 @@ function buildFfmpegArgs(item, config, { mode, start, quality, encoder }) {
   if (mode === 'remux') {
     args.push('-c', 'copy');
   } else {
-    args.push('-c:v', encoder);
-    if (encoder === 'libx264') args.push('-preset', 'veryfast');
+    // Transcode branch: re-encode ONLY what a player can't handle, per stream.
+    // Critically, COPY the video when it is already a compatible codec (and no
+    // downscale is needed): the Pi's hardware H.264 encoder (h264_v4l2m2m) emits an
+    // EMPTY avcC — no SPS/PPS — into fragmented MP4, which ExoPlayer/ffprobe reject.
+    // Copying preserves the source's valid decoder config and is far cheaper (this
+    // reaches here for the very common h264-video + ac3/dts-audio MKV, so it becomes
+    // an audio-only transcode).
+    const vcodec = String(item.vcodec || '').toLowerCase();
+    const acodec = String(item.acodec || '').toLowerCase();
     const maxHeight = Number(config.transcode.maxHeight) || 1080;
     const target = Math.min(quality !== null ? quality : Infinity, maxHeight);
     // Downscale only; never upscale a smaller source.
-    if (!Number.isFinite(item.height) || item.height > target) {
-      args.push('-vf', `scale=-2:${target}`);
+    const wantsDownscale = Number.isFinite(item.height) && item.height > target;
+    const videoCompatible = (!vcodec || COMPAT_VIDEO.has(vcodec)) && !wantsDownscale;
+
+    if (videoCompatible) {
+      args.push('-c:v', 'copy');
+    } else {
+      args.push('-c:v', encoder);
+      if (encoder === 'libx264') args.push('-preset', 'veryfast');
+      if (!Number.isFinite(item.height) || item.height > target) {
+        args.push('-vf', `scale=-2:${target}`);
+      }
+      args.push(
+        '-pix_fmt', 'yuv420p',
+        '-b:v', String(config.transcode.videoBitrate || '4M')
+      );
     }
-    args.push(
-      '-pix_fmt', 'yuv420p',
-      '-b:v', String(config.transcode.videoBitrate || '4M'),
-      '-c:a', 'aac',
-      '-b:a', String(config.transcode.audioBitrate || '160k'),
-      '-ac', '2'
-    );
+
+    if (COPY_SAFE_AUDIO.has(acodec)) {
+      args.push('-c:a', 'copy');
+    } else {
+      args.push(
+        '-c:a', 'aac',
+        '-b:a', String(config.transcode.audioBitrate || '160k'),
+        '-ac', '2'
+      );
+    }
   }
 
   args.push('-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');

@@ -11,6 +11,7 @@ const express = require('express');
 const { HttpError } = require('./profiles');
 const { slugify, normalizeText } = require('./scanner');
 const streaming = require('./streaming');
+const hls = require('./hls');
 const thumbnails = require('./thumbnails');
 const { MeshClient, MESH_ID_RE, parseMeshId } = require('./mesh');
 
@@ -389,6 +390,56 @@ function createApiRouter({ config, library, profiles, scanner, version, enricher
     }
     const item = getItemOr404(rawId);
     await streaming.handleStream(req, res, item, config);
+  }));
+
+  /* HLS adaptativo (ABR): el cliente elige la calidad según el ancho de banda. */
+  router.get('/hls/:id/master.m3u8', wrap(async (req, res) => {
+    await hls.handleMaster(req, res, getItemOr404(String(req.params.id || '')));
+  }));
+
+  // Subtítulos (WebVTT). Antes que la ruta de calidad: "subs" no es una altura.
+  router.get('/hls/:id/subs/:idx/index.m3u8', wrap(async (req, res) => {
+    const item = getItemOr404(String(req.params.id || ''));
+    const idx = parseInt(req.params.idx, 10);
+    if (!Number.isInteger(idx) || idx < 0) throw new HttpError(400, 'Pista de subtítulos inválida');
+    hls.handleSubPlaylist(req, res, item, idx);
+  }));
+
+  router.get('/hls/:id/subs/:idx/:seg.vtt', wrap(async (req, res) => {
+    const item = getItemOr404(String(req.params.id || ''));
+    const idx = parseInt(req.params.idx, 10);
+    if (!Number.isInteger(idx) || idx < 0) throw new HttpError(400, 'Pista de subtítulos inválida');
+    hls.handleSubSegment(req, res, item, idx);
+  }));
+
+  // Pistas de audio como renditions (permiten cambiar de idioma en HLS).
+  router.get('/hls/:id/audio/:idx/index.m3u8', wrap(async (req, res) => {
+    const item = getItemOr404(String(req.params.id || ''));
+    const idx = parseInt(req.params.idx, 10);
+    if (!Number.isInteger(idx) || idx < 0) throw new HttpError(400, 'Pista de audio inválida');
+    hls.handleAudioPlaylist(req, res, item, idx);
+  }));
+
+  router.get('/hls/:id/audio/:idx/:seg.ts', wrap(async (req, res) => {
+    const item = getItemOr404(String(req.params.id || ''));
+    const idx = parseInt(req.params.idx, 10);
+    const seg = parseInt(req.params.seg, 10);
+    if (!Number.isInteger(idx) || idx < 0) throw new HttpError(400, 'Pista de audio inválida');
+    if (!Number.isInteger(seg) || seg < 0) throw new HttpError(400, 'Segmento inválido');
+    await hls.handleAudioSegment(req, res, item, idx, seg);
+  }));
+
+  router.get('/hls/:id/:h/index.m3u8', wrap(async (req, res) => {
+    const item = getItemOr404(String(req.params.id || ''));
+    hls.handlePlaylist(req, res, item, parseInt(req.params.h, 10) || 0);
+  }));
+
+  router.get('/hls/:id/:h/:seg.ts', wrap(async (req, res) => {
+    const item = getItemOr404(String(req.params.id || ''));
+    const height = parseInt(req.params.h, 10) || 0;
+    const seg = parseInt(req.params.seg, 10);
+    if (!Number.isInteger(seg) || seg < 0) return res.status(400).json({ error: 'Segmento inválido' });
+    await hls.handleSegment(req, res, item, config, height, seg);
   }));
 
   router.get('/thumb/:id.jpg', wrap(async (req, res) => {
