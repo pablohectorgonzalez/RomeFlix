@@ -22,8 +22,12 @@ mkdir -p "$ROMEFLIX_DATA"
 # Monta el disco de medios por etiqueta si está conectado pero sin montar (udisks,
 # sin root). Si el disco está físicamente desconectado esto no puede hacer nada.
 if ! mount 2>/dev/null | grep -qi "Nuevo vol"; then
-  DEV=$(lsblk -rno PATH,LABEL 2>/dev/null | grep -i "Nuevo" | awk '{print $1}' | head -1)
-  [ -n "$DEV" ] && udisksctl mount -b "$DEV" >/dev/null 2>&1 || true
+  # El `|| true` es imprescindible: con `set -e`+`pipefail`, si el disco está
+  # desconectado el grep sale 1, la tubería falla y el script MORÍA aquí, sin
+  # llegar a arrancar el servidor. Sin disco RomeFlix debe arrancar igual (la
+  # biblioteca queda marcada "sin conexión" hasta que se reconecte).
+  DEV=$(lsblk -rno PATH,LABEL 2>/dev/null | grep -i "Nuevo" | awk '{print $1}' | head -1 || true)
+  [ -n "${DEV:-}" ] && udisksctl mount -b "$DEV" >/dev/null 2>&1 || true
 fi
 
 # Fuente de medios. Por defecto: la carpeta RomeFlix del disco de 500 GB.

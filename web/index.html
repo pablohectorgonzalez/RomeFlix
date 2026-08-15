@@ -17,6 +17,14 @@
   <noscript>
     <div class="noscript">RomeFlix necesita JavaScript para funcionar. Actívalo en tu navegador.</div>
   </noscript>
+  <!--
+    Navegadores actuales: módulos ES. Los navegadores de televisor anteriores a
+    Chrome 61 NO entienden `type="module"` y se saltan ese script entero —de ahí
+    la pantalla en blanco—, pero tampoco conocen `nomodule`, así que ejecutan el
+    bundle clásico. Los modernos ignoran `nomodule` y ni lo descargan.
+    legacy.js lo genera web/build-legacy.sh (reejecutarlo al tocar web/js/).
+  -->
   <script type="module" src="js/app.js"></script>
+  <script nomodule defer src="js/legacy.js"></script>
 </body>
 </html>
