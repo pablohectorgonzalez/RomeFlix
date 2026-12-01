@@ -214,7 +214,9 @@ export async function render(root, params, query) {
     if (state.virtual) {
       state.offset = Math.max(0, Math.floor(position));
       state.pendingSeek = null;
-      video.src = streamUrl(item.id, { start: state.offset, quality: state.quality });
+      const url = streamUrl(item.id, { start: state.offset, quality: state.quality });
+      video.src = url;
+      syncRealStart(url);
     } else {
       state.offset = 0;
       state.pendingSeek = position > 0.5 ? position : null;
@@ -223,6 +225,25 @@ export async function render(root, params, query) {
     video.load();
     const playing = video.play();
     if (playing && playing.catch) playing.catch(() => { /* autoplay blocked: user presses play */ });
+  }
+
+  // Para que audio y video vayan a la par, el servidor puede empezar el stream
+  // un poco ANTES del ?start pedido (el punto de corte previo del video copiado,
+  // hasta varios segundos) e informa el instante real en X-RomeFlix-Start. Se
+  // pregunta con un HEAD (no lanza ffmpeg) y se corrige el desplazamiento virtual
+  // para que el reloj y el progreso guardado cuadren con lo que se ve.
+  let realStartToken = 0;
+  function syncRealStart(url) {
+    const token = ++realStartToken;
+    if (state.offset <= 0 || typeof fetch !== 'function') return;
+    fetch(url, { method: 'HEAD' }).then((res) => {
+      const real = parseFloat(res.headers.get('X-RomeFlix-Start'));
+      if (token !== realStartToken || state.destroyed || !state.virtual) return;
+      if (Number.isFinite(real) && real >= 0 && real <= state.offset) {
+        state.offset = real;
+        updateTimeline();
+      }
+    }).catch(() => { /* sin cabecera: se queda el desplazamiento pedido */ });
   }
 
   function seekTo(seconds) {

@@ -7,7 +7,9 @@
 //   transcode — everything else: h264/aac fragmented MP4, hardware encoder
 //               (h264_v4l2m2m) when available, libx264 otherwise
 // ?start=<seconds> performs a server-side seek for remux/transcode (the web
-// player keeps a virtual timeline). At most 2 simultaneous transcodes (503).
+// player keeps a virtual timeline). With a stream-copied video the stream may
+// begin a little BEFORE <seconds> (see planAlignment); the real start goes back in
+// the X-RomeFlix-Start header. At most 2 simultaneous transcodes (503).
 
 const fs = require('fs');
 const fsp = fs.promises;
@@ -180,7 +182,104 @@ async function handleStream(req, res, item, config) {
     });
   }
   const start = parseStart(req.query.start, item.duration);
-  return serveFfmpeg(req, res, item, config, { mode, start, quality, encoder });
+  const align = await planAlignment(item, config, mode, quality, start);
+  return serveFfmpeg(req, res, item, config, { mode, start, quality, encoder, ...align });
+}
+
+/**
+ * True when this request stream-copies the video (no re-encode): always in remux,
+ * and in transcode when the codec is already compatible and no downscale is needed.
+ * Same criterion buildFfmpegArgs applies.
+ */
+function copiesVideo(item, config, mode, quality) {
+  if (mode === 'remux') return true;
+  const vcodec = String(item.vcodec || '').toLowerCase();
+  const maxHeight = Number(config.transcode.maxHeight) || 1080;
+  const target = Math.min(quality !== null ? quality : Infinity, maxHeight);
+  const wantsDownscale = Number.isFinite(item.height) && item.height > target;
+  return (!vcodec || COMPAT_VIDEO.has(vcodec)) && !wantsDownscale;
+}
+
+/*
+ * Sincronía audio/video con el video COPIADO (remux, o transcode de solo audio,
+ * el caso típico MKV h264 + ac3).
+ *
+ * ffmpeg solo puede empezar un video copiado en el punto de índice anterior a
+ * -ss (en MKV, el Cue previo: medido hasta ~6 s antes, y ffmpeg aún retrocede
+ * 0.13 s más si hay B-frames). Con la búsqueda precisa por defecto el audio
+ * recodificado empezaba EXACTO en -ss, y el MP4 fragmentado con empty_moov
+ * arranca CADA pista en 0 por separado (no puede escribir listas de edición):
+ * el video quedaba atrasado justo esa distancia (medido en una película real:
+ * 0.6 s al saltar a 1234.5 s, 6 s al saltar a 3000.3 s, 0.083 s desde el inicio).
+ *
+ * Arreglo, medido ≤10 ms en los tres casos:
+ *  - Al saltar, -noaccurate_seek: el audio sale del MISMO punto de aterrizaje que
+ *    el video, así que ambas pistas arrancan juntas.
+ *  - Un sondeo (ffmpeg -copyts, 1 paquete por pista, ~15 ms) dice dónde aterriza:
+ *    el primer dts del video es el t=0 real del stream (X-RomeFlix-Start), y si
+ *    el audio empieza después que el video (p. ej. los B-frames desde el inicio)
+ *    se le antepone ese silencio con adelay, para que no vaya adelantado.
+ */
+const startProbeCache = new Map(); // `${path}|${start}` → { at, promise }
+const START_PROBE_TTL_MS = 60000;
+
+/** First video dts and first audio pts (seconds, source timeline) after seeking to start. */
+function probeFirstPackets(filePath, start) {
+  const key = `${filePath}|${start}`;
+  const hit = startProbeCache.get(key);
+  if (hit && Date.now() - hit.at < START_PROBE_TTL_MS) return hit.promise;
+
+  const promise = new Promise((resolve) => {
+    const args = ['-hide_banner', '-loglevel', 'error', '-nostdin'];
+    if (start > 0) args.push('-ss', String(start), '-noaccurate_seek');
+    // Se limita la LECTURA (-t de entrada), no con -frames: con -frames:v y
+    // -frames:a a la vez, ffmpeg 7 descarta el paquete de video.
+    args.push(
+      '-t', '0.2', '-i', filePath, '-map', '0:v:0', '-map', '0:a:0?',
+      '-c', 'copy', '-copyts', '-f', 'framecrc', '-'
+    );
+    execFile('ffmpeg', args, { timeout: 8000, killSignal: 'SIGKILL', maxBuffer: 1 << 20 },
+      (err, stdout) => {
+        // framecrc: "#tb <idx>: num/den" y luego "idx, dts, pts, duración, tamaño, crc".
+        const tb = {};
+        const first = {};
+        for (const line of String(stdout || '').split('\n')) {
+          const m = /^#tb (\d+): (\d+)\/(\d+)/.exec(line);
+          if (m) { tb[m[1]] = Number(m[2]) / Number(m[3]); continue; }
+          if (!line || line[0] === '#') continue;
+          const f = line.split(',').map((s) => s.trim());
+          if (first[f[0]] || !tb[f[0]]) continue;
+          first[f[0]] = { dts: Number(f[1]) * tb[f[0]], pts: Number(f[2]) * tb[f[0]] };
+        }
+        const v = first['0'];
+        if (!v || !Number.isFinite(v.dts)) return resolve(null);
+        const a = first['1'];
+        resolve({ videoDts: v.dts, audioPts: a && Number.isFinite(a.pts) ? a.pts : null });
+      });
+  });
+
+  startProbeCache.set(key, { at: Date.now(), promise });
+  if (startProbeCache.size > 200) startProbeCache.delete(startProbeCache.keys().next().value);
+  return promise;
+}
+
+/** Seek/alignment plan for buildFfmpegArgs; realStart = source second at t=0 of the stream. */
+async function planAlignment(item, config, mode, quality, start) {
+  const plan = { inexactSeek: false, audioDelay: 0, realStart: start };
+  if (!copiesVideo(item, config, mode, quality)) return plan; // todo se decodifica: -ss preciso basta
+  plan.inexactSeek = start > 0;
+
+  const probe = await probeFirstPackets(item.path, start);
+  if (!probe) return plan;
+  if (start > 0) plan.realStart = Math.min(start, Math.max(0, probe.videoDts));
+
+  const acodec = String(item.acodec || '').toLowerCase();
+  const audioReencoded = mode !== 'remux' && !COPY_SAFE_AUDIO.has(acodec);
+  if (audioReencoded && probe.audioPts !== null) {
+    const gap = probe.audioPts - probe.videoDts;
+    if (gap > 0.015 && gap < 5) plan.audioDelay = gap;
+  }
+  return plan;
 }
 
 function serveDirect(req, res, item, size) {
@@ -221,9 +320,12 @@ function serveDirect(req, res, item, size) {
   stream.pipe(res);
 }
 
-function buildFfmpegArgs(item, config, { mode, start, quality, encoder }) {
+function buildFfmpegArgs(item, config, { mode, start, quality, encoder, inexactSeek = false, audioDelay = 0 }) {
   const args = ['-hide_banner', '-loglevel', 'error'];
-  if (start > 0) args.push('-ss', String(start));
+  if (start > 0) {
+    args.push('-ss', String(start));
+    if (inexactSeek) args.push('-noaccurate_seek'); // ver planAlignment
+  }
   args.push('-i', item.path, '-map', '0:v:0?', '-map', '0:a:0?', '-sn', '-dn');
 
   if (mode === 'remux') {
@@ -236,19 +338,16 @@ function buildFfmpegArgs(item, config, { mode, start, quality, encoder }) {
     // Copying preserves the source's valid decoder config and is far cheaper (this
     // reaches here for the very common h264-video + ac3/dts-audio MKV, so it becomes
     // an audio-only transcode).
-    const vcodec = String(item.vcodec || '').toLowerCase();
     const acodec = String(item.acodec || '').toLowerCase();
     const maxHeight = Number(config.transcode.maxHeight) || 1080;
     const target = Math.min(quality !== null ? quality : Infinity, maxHeight);
-    // Downscale only; never upscale a smaller source.
-    const wantsDownscale = Number.isFinite(item.height) && item.height > target;
-    const videoCompatible = (!vcodec || COMPAT_VIDEO.has(vcodec)) && !wantsDownscale;
 
-    if (videoCompatible) {
+    if (copiesVideo(item, config, mode, quality)) {
       args.push('-c:v', 'copy');
     } else {
       args.push('-c:v', encoder);
       if (encoder === 'libx264') args.push('-preset', 'veryfast');
+      // Downscale only; never upscale a smaller source.
       if (!Number.isFinite(item.height) || item.height > target) {
         args.push('-vf', `scale=-2:${target}`);
       }
@@ -261,6 +360,7 @@ function buildFfmpegArgs(item, config, { mode, start, quality, encoder }) {
     if (COPY_SAFE_AUDIO.has(acodec)) {
       args.push('-c:a', 'copy');
     } else {
+      if (audioDelay > 0) args.push('-af', `adelay=${Math.round(audioDelay * 1000)}:all=1`);
       args.push(
         '-c:a', 'aac',
         '-b:a', String(config.transcode.audioBitrate || '160k'),
@@ -280,6 +380,9 @@ function serveFfmpeg(req, res, item, config, options) {
   const headers = {
     'Content-Type': 'video/mp4',
     'X-RomeFlix-Mode': mode,
+    // Segundo del original que corresponde a t=0 de este stream (puede ser algo
+    // anterior al ?start pedido): el reproductor web lo usa como desplazamiento.
+    'X-RomeFlix-Start': String(Math.round((options.realStart ?? options.start) * 1000) / 1000),
     'Accept-Ranges': 'none',
     'Cache-Control': 'no-store'
   };
