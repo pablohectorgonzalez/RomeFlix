@@ -41,6 +41,25 @@ function createApiRouter({ config, library, profiles, scanner, version, enricher
     return item;
   }
 
+  /**
+   * Resuelve un id para ARTE (miniatura/póster/fondo). Además de un id normal
+   * acepta el id sintético de una serie (`show:<slug>`), que no existe como
+   * elemento: devuelve entonces un episodio representativo —el primero por
+   * temporada/episodio— para que la tarjeta de la serie tenga imagen en vez de
+   * quedar vacía. Las series solo tienen arte propia cuando los metadatos la
+   * descargan; esto cubre el resto.
+   */
+  function getArtItemOr404(rawId) {
+    const id = String(rawId || '');
+    if (!id.startsWith('show:')) return getItemOr404(id);
+    const slug = id.slice('show:'.length);
+    const group = groupShows(library.onlineItems()).get(slug);
+    if (!group || !group.episodes.length) throw new HttpError(404, 'Serie no encontrada');
+    const ordered = [...group.episodes].sort((a, b) =>
+      (a.season || 0) - (b.season || 0) || (a.episode || 0) - (b.episode || 0));
+    return ordered[0];
+  }
+
   function toSummary(item, progressEntry) {
     const summary = {
       id: item.id,
@@ -448,7 +467,7 @@ function createApiRouter({ config, library, profiles, scanner, version, enricher
       const { node8, shareId } = parseMeshId(rawId);
       return mesh.proxyThumb(req, res, node8, shareId);
     }
-    const item = getItemOr404(rawId);
+    const item = getArtItemOr404(rawId);
     let file;
     try {
       file = await thumbnails.ensureThumb(item, config.dataDir);
@@ -467,7 +486,7 @@ function createApiRouter({ config, library, profiles, scanner, version, enricher
       const { node8, shareId } = parseMeshId(rawId);
       return mesh.proxyThumb(req, res, node8, shareId);
     }
-    const item = getItemOr404(rawId);
+    const item = getArtItemOr404(rawId);
     // Precedence: a user-provided poster.jpg/folder.jpg next to the media wins;
     // then the cached TMDB poster under dataDir (available even when the drive
     // is offline); otherwise fall back to the generated frame thumbnail.
@@ -491,7 +510,7 @@ function createApiRouter({ config, library, profiles, scanner, version, enricher
       const { node8, shareId } = parseMeshId(rawId);
       return mesh.proxyThumb(req, res, node8, shareId);
     }
-    const item = getItemOr404(rawId);
+    const item = getArtItemOr404(rawId);
     // Precedence: cached TMDB backdrop -> cached TMDB poster -> frame thumbnail.
     const backdrop = thumbnails.backdropFilePath(config.dataDir, item.id);
     if (thumbnails.artExists(backdrop)) {
