@@ -8,6 +8,38 @@
   <title>RomeFlix</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='12'%20fill='%230b0b0f'/%3E%3Ctext%20x='32'%20y='48'%20font-family='Arial,Helvetica,sans-serif'%20font-size='44'%20font-weight='800'%20text-anchor='middle'%20fill='%23e50914'%3EH%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/styles.css">
+  <!--
+    Diagnóstico para navegadores de televisor: no tienen consola accesible, así
+    que la página reporta al servidor qué motor es y cualquier error de JS. Va
+    en ES3 puro (var, function, sin ES5+) para que corra hasta en los motores
+    más antiguos, y usa <img> porque fetch/XHR pueden no existir.
+  -->
+  <script>
+    (function () {
+      var sent = 0;
+      function beacon(m) {
+        if (sent++ > 8) return;               // nunca inundar el log
+        var i = new Image();
+        i.src = '/api/clientlog?m=' + encodeURIComponent(m) + '&r=' + (new Date()).getTime();
+      }
+      window.onerror = function (msg, src, line, col) {
+        beacon('ERROR ' + msg + ' @ ' + src + ':' + line + ':' + col);
+      };
+      var f = [];
+      try { f.push('modules=' + ('noModule' in document.createElement('script'))); } catch (e) { f.push('modules=?'); }
+      try { f.push('promise=' + (typeof Promise !== 'undefined')); } catch (e) {}
+      try { f.push('fetch=' + (typeof fetch !== 'undefined')); } catch (e) {}
+      try { eval('var a=(x)=>x'); f.push('arrow=true'); } catch (e) { f.push('arrow=FALSE'); }
+      try { eval('var b=`t`'); f.push('template=true'); } catch (e) { f.push('template=FALSE'); }
+      try { eval('const c=1'); f.push('const=true'); } catch (e) { f.push('const=FALSE'); }
+      try { eval('var d=null??1'); f.push('nullish=true'); } catch (e) { f.push('nullish=false'); }
+      beacon('LOAD ' + f.join(' '));
+      window.onload = function () {
+        var main = document.getElementById('app-main');
+        beacon('ONLOAD painted=' + (main && main.innerHTML.length > 0));
+      };
+    })();
+  </script>
 </head>
 <body>
   <div id="app">

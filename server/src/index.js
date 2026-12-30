@@ -90,6 +90,17 @@ function main() {
 
   // Static SPA. express.static resolves paths safely (no traversal).
   const webDir = path.resolve(__dirname, '..', '..', 'web');
+
+  // Traza de acceso a la web y a sus scripts. Sirve para diagnosticar clientes
+  // sin consola (navegadores de televisor): distingue "el equipo nunca llegó al
+  // servidor" de "llegó, descargó el HTML y el JS no arrancó".
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && /^\/($|index\.html|js\/)/.test(req.path)) {
+      console.log(`[web] GET ${req.path} <- ${req.ip} | UA: ${String(req.headers['user-agent'] || '').slice(0, 200)}`);
+    }
+    next();
+  });
+
   app.use(express.static(webDir));
 
   // Fallback: any other GET/HEAD returns index.html (hash-based SPA routes).

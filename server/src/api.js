@@ -149,6 +149,20 @@ function createApiRouter({ config, library, profiles, scanner, version, enricher
     return drives;
   }
 
+  /**
+   * Telemetría de diagnóstico del cliente web. Los navegadores de televisor no
+   * tienen consola ni depurador accesible: la página envía aquí su User-Agent,
+   * qué soporta el motor y cualquier error de JavaScript, usando una <img> (el
+   * único transporte que existe en TODOS los motores). Responde un PNG de 1x1.
+   */
+  router.get('/clientlog', (req, res) => {
+    const msg = String(req.query.m || '').slice(0, 900);
+    const ua = String(req.headers['user-agent'] || '').slice(0, 300);
+    console.log(`[web] ${req.ip || ''} ${msg} | UA: ${ua}`);
+    res.set({ 'Content-Type': 'image/gif', 'Cache-Control': 'no-store' });
+    res.end(Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'));
+  });
+
   router.get('/status', wrap(async (req, res) => {
     res.json({
       name: config.serverName,
