@@ -231,6 +231,28 @@
         headers: JSON_HEADERS,
         body: JSON.stringify({ enabled: !!enabled })
       });
+    },
+    /* ---------------- carpeta de videos (Ajustes) ---------------- */
+    // { editable, current:{path,mode,available}, default, isDefault, places[] };
+    // editable:false en la Raspberry Pi (allí mandan los discos USB).
+    mediaSource() {
+      return request("/api/media-source");
+    },
+    // Subcarpetas de una carpeta para el selector (sin path: la carpeta personal).
+    browseFolder(path) {
+      const qs = path ? `?path=${encodeURIComponent(path)}` : "";
+      return request(`/api/media-source/browse${qs}`);
+    },
+    // mode: 'organize' (ordenar por nombre) | 'direct' (respetar mis carpetas).
+    setMediaSource(path, mode) {
+      return request("/api/media-source", {
+        method: "PUT",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ path, mode })
+      });
+    },
+    resetMediaSource() {
+      return request("/api/media-source", { method: "DELETE" });
     }
   };
   var mesh = {
@@ -419,7 +441,8 @@
     link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l2.5-2.5a5 5 0 0 0-7-7L11 5"/><path d="M14 11a5 5 0 0 0-7 0L4.5 13.5a5 5 0 0 0 7 7L13 19"/></svg>',
     copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
     trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/></svg>',
-    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'
   };
   function icon(name, className = "icon") {
     const span = el("span", { class: className, "aria-hidden": "true" });
@@ -1511,6 +1534,217 @@
         }
         return panel2;
       }
+      const MODE_LABEL = { organize: "Ordenar por nombre", direct: "Respetar mis carpetas" };
+      function sourcePanel() {
+        const panel2 = el("section", { class: "panel source-panel" });
+        const h = el("h2");
+        h.append(icon("folder"), "Carpeta de videos");
+        const body = el("div");
+        body.append(el("p", { class: "source-intro", text: "Cargando\u2026" }));
+        panel2.append(h, body);
+        api.mediaSource().then((info) => {
+          if (!panel2.isConnected) return;
+          if (!info || !info.editable) {
+            panel2.remove();
+            return;
+          }
+          showSummary(info);
+        }).catch(() => panel2.remove());
+        function showSummary(info) {
+          body.innerHTML = "";
+          body.append(el("p", {
+            class: "source-intro",
+            text: "De aqu\xED toma RomeFlix tus pel\xEDculas y series. Puede ser una carpeta de este equipo o un disco duro externo."
+          }));
+          const list = el("dl", { class: "kv-list" });
+          const kv = (label, value) => {
+            const dd = el("dd");
+            dd.append(value instanceof Node ? value : document.createTextNode(value));
+            list.append(el("div", { class: "kv" }, el("dt", { text: label }), dd));
+          };
+          kv("Carpeta", el("span", { class: "source-path", text: info.current.path }));
+          kv("Forma de leerla", MODE_LABEL[info.current.mode] || info.current.mode);
+          kv("Estado", info.current.available ? el("span", { class: "badge ok", text: "Conectada" }) : el("span", { class: "badge off", text: "No disponible" }));
+          body.append(list);
+          if (!info.current.available) {
+            body.append(el("p", {
+              class: "folder-facts",
+              style: "margin-top:12px",
+              text: "No se encuentra la carpeta. Si es un disco externo, con\xE9ctalo: sus t\xEDtulos vuelven solos en menos de un minuto, con lo que llevabas visto."
+            }));
+          }
+          const note = el("p", { class: "scan-note", role: "status" });
+          const actions = el("div", { class: "actions" });
+          const change = el("button", { class: "btn primary", type: "button" });
+          change.append(icon("folder"), "Cambiar carpeta");
+          change.addEventListener("click", () => openPicker(info));
+          actions.append(change);
+          if (!info.isDefault) {
+            const reset = el("button", { class: "btn ghost", type: "button", text: "Usar la predeterminada" });
+            reset.title = info.default.path;
+            reset.addEventListener("click", () => __async(null, null, function* () {
+              reset.disabled = true;
+              change.disabled = true;
+              note.textContent = "Restableciendo\u2026";
+              try {
+                yield api.resetMediaSource();
+                waitForScan(note, "Carpeta predeterminada restablecida. Buscando tus videos\u2026");
+              } catch (err) {
+                note.textContent = err.message;
+                reset.disabled = false;
+                change.disabled = false;
+              }
+            }));
+            actions.append(reset);
+          }
+          actions.append(note);
+          body.append(actions);
+        }
+        function openPicker(info) {
+          body.innerHTML = "";
+          const picker = el("div", { class: "source-picker" });
+          const placesLabel = el("p", { class: "picker-label", text: "Lugares" });
+          const places = el("div", { class: "place-list" });
+          function drawPlaces(list) {
+            places.innerHTML = "";
+            for (const pl of list || []) {
+              const b = el("button", { class: "place", type: "button", title: pl.path });
+              b.append(icon(pl.kind === "drive" ? "drive" : "folder"), el("span", { text: pl.name }));
+              if (pl.kind === "drive" && pl.totalBytes) {
+                b.append(el("span", { class: "place-size", text: formatBytes(pl.totalBytes) }));
+              }
+              b.addEventListener("click", () => browse(pl.path));
+              places.append(b);
+            }
+            if (!(list || []).some((pl) => pl.kind === "drive")) {
+              places.append(el("span", { class: "folder-facts", text: "No se detecta ning\xFAn disco externo." }));
+            }
+            const rescan = el("button", { class: "place", type: "button", title: "Volver a buscar discos conectados" });
+            rescan.append(icon("refresh"), el("span", { text: "Buscar discos" }));
+            rescan.addEventListener("click", () => __async(null, null, function* () {
+              try {
+                drawPlaces((yield api.mediaSource()).places);
+              } catch (e) {
+              }
+            }));
+            places.append(rescan);
+          }
+          drawPlaces(info.places);
+          const head = el("div", { class: "folder-head" });
+          const folders = el("div", { class: "folder-list", role: "group", "aria-label": "Subcarpetas" });
+          const facts = el("p", { class: "folder-facts" });
+          const modes = el("fieldset", { class: "mode-options" });
+          modes.append(el("legend", { text: "C\xF3mo leer esta carpeta" }));
+          const radios = {};
+          const option = (value, title, text) => {
+            const input = el("input", { type: "radio", name: "source-mode", value });
+            radios[value] = input;
+            modes.append(el(
+              "label",
+              { class: "mode-option" },
+              input,
+              el("div", {}, el("strong", { text: title }), el("span", { text }))
+            ));
+          };
+          option(
+            "direct",
+            "Respetar mis carpetas",
+            "Usa el orden que ya tiene: carpetas Pel\xEDculas, Series, temporadas\u2026 Ideal para un disco ya organizado."
+          );
+          option(
+            "organize",
+            "Ordenar por nombre",
+            "RomeFlix separa pel\xEDculas y series por el nombre del archivo (S01E01). Ideal para descargas sueltas."
+          );
+          const pickNote = el("p", { class: "scan-note", role: "status" });
+          const useBtn = el("button", { class: "btn primary", type: "button", text: "Usar esta carpeta" });
+          const cancel = el("button", { class: "btn ghost", type: "button", text: "Cancelar" });
+          cancel.addEventListener("click", () => showSummary(info));
+          let currentDir = null;
+          function browse(path) {
+            return __async(this, null, function* () {
+              folders.innerHTML = "";
+              folders.append(el("p", { class: "folder-empty", text: "Abriendo\u2026" }));
+              pickNote.textContent = "";
+              try {
+                drawDir(yield api.browseFolder(path));
+              } catch (err) {
+                folders.innerHTML = "";
+                folders.append(el("p", { class: "folder-empty", text: err.message }));
+              }
+            });
+          }
+          function drawDir(d) {
+            currentDir = d;
+            head.innerHTML = "";
+            if (d.parent) {
+              const up = el("button", { class: "btn ghost", type: "button", title: d.parent });
+              up.append(icon("chevronLeft"), "Subir");
+              up.addEventListener("click", () => browse(d.parent));
+              head.append(up);
+            }
+            head.append(icon("folder"), el("span", { class: "folder-path", text: d.path }));
+            folders.innerHTML = "";
+            for (const sub of d.dirs) {
+              const row = el("button", { class: "folder-item", type: "button" });
+              row.append(icon("folder"), el("span", { text: sub.name }), icon("chevronRight"));
+              row.addEventListener("click", () => browse(sub.path));
+              folders.append(row);
+            }
+            if (!d.dirs.length) folders.append(el("p", { class: "folder-empty", text: "No hay subcarpetas." }));
+            const bits = [`${d.videoFiles} video${d.videoFiles === 1 ? "" : "s"} sueltos aqu\xED`];
+            if (d.categoryFolders.length) bits.push(`carpetas ordenadas: ${d.categoryFolders.slice(0, 4).join(", ")}`);
+            facts.textContent = bits.join(" \xB7 ");
+            (radios[d.suggestedMode] || radios.organize).checked = true;
+            useBtn.disabled = !d.selectable;
+            pickNote.textContent = d.selectable ? "" : "Esta carpeta es demasiado general: entra en una carpeta o un disco concretos.";
+          }
+          useBtn.addEventListener("click", () => __async(null, null, function* () {
+            if (!currentDir) return;
+            const mode = radios.direct.checked ? "direct" : "organize";
+            useBtn.disabled = true;
+            cancel.disabled = true;
+            pickNote.textContent = "Guardando\u2026";
+            try {
+              yield api.setMediaSource(currentDir.path, mode);
+              waitForScan(pickNote, "Carpeta cambiada. Buscando tus videos\u2026");
+            } catch (err) {
+              pickNote.textContent = err.message;
+              useBtn.disabled = false;
+              cancel.disabled = false;
+            }
+          }));
+          picker.append(
+            placesLabel,
+            places,
+            head,
+            folders,
+            facts,
+            modes,
+            el("div", { class: "picker-actions" }, useBtn, cancel, pickNote)
+          );
+          body.append(picker);
+          browse(info.current.available ? info.current.path : void 0);
+        }
+        return panel2;
+      }
+      function waitForScan(noteEl, message) {
+        noteEl.textContent = message;
+        clearInterval(pollTimer);
+        pollTimer = setInterval(() => __async(null, null, function* () {
+          var _a;
+          try {
+            const s = yield api.status();
+            if (!s.scanning) {
+              clearInterval(pollTimer);
+              pollTimer = null;
+              scanMessage = `Listo: ${(_a = s.itemCount) != null ? _a : 0} t\xEDtulos en la biblioteca.`;
+              draw(s);
+            }
+          } catch (e) {
+          }
+        }), 1e3);
+      }
       function actionsPanel() {
         const panel2 = el("section", { class: "panel" });
         const h = el("h2");
@@ -1695,7 +1929,7 @@
       function draw(s) {
         status = s;
         grid.innerHTML = "";
-        grid.append(serverPanel(s), drivesPanel(s), actionsPanel(), metadataPanel(s), meshPanel(), profilePanel());
+        grid.append(serverPanel(s), drivesPanel(s), sourcePanel(), actionsPanel(), metadataPanel(s), meshPanel(), profilePanel());
       }
       draw(status);
       return () => {
@@ -2554,7 +2788,9 @@
         if (state.virtual) {
           state.offset = Math.max(0, Math.floor(position));
           state.pendingSeek = null;
-          video.src = streamUrl(item.id, { start: state.offset, quality: state.quality });
+          const url = streamUrl(item.id, { start: state.offset, quality: state.quality });
+          video.src = url;
+          syncRealStart(url);
         } else {
           state.offset = 0;
           state.pendingSeek = position > 0.5 ? position : null;
@@ -2563,6 +2799,20 @@
         video.load();
         const playing = video.play();
         if (playing && playing.catch) playing.catch(() => {
+        });
+      }
+      let realStartToken = 0;
+      function syncRealStart(url) {
+        const token = ++realStartToken;
+        if (state.offset <= 0 || typeof fetch !== "function") return;
+        fetch(url, { method: "HEAD" }).then((res) => {
+          const real = parseFloat(res.headers.get("X-RomeFlix-Start"));
+          if (token !== realStartToken || state.destroyed || !state.virtual) return;
+          if (Number.isFinite(real) && real >= 0 && real <= state.offset) {
+            state.offset = real;
+            updateTimeline();
+          }
+        }).catch(() => {
         });
       }
       function seekTo(seconds) {
