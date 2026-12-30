@@ -14,9 +14,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -33,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -169,9 +177,13 @@ private fun PlayerControls(
             horizontalArrangement = Arrangement.spacedBy(28.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GlyphButton("↺10", { onSeekBy(-10.0) }, big = true)
-            GlyphButton(if (state.isPlaying) "❚❚" else "▶", onTogglePlay, big = true)
-            GlyphButton("10↻", { onSeekBy(10.0) }, big = true)
+            TransportButton(Icons.Filled.Replay10, "Retroceder 10 segundos") { onSeekBy(-10.0) }
+            TransportButton(
+                icon = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                description = if (state.isPlaying) "Pausar" else "Reproducir",
+                onClick = onTogglePlay,
+            )
+            TransportButton(Icons.Filled.Forward10, "Avanzar 10 segundos") { onSeekBy(10.0) }
         }
 
         // Bottom: seek bar + time + track/quality menus.
@@ -244,16 +256,34 @@ private fun SeekBar(state: PlayerUiState, onSeekTo: (Double) -> Unit) {
 }
 
 @Composable
-private fun GlyphButton(glyph: String, onClick: () -> Unit, big: Boolean = false) {
+private fun GlyphButton(glyph: String, onClick: () -> Unit) {
     Text(
         text = glyph,
         color = RfxOnBackground,
-        style = if (big) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall,
+        style = MaterialTheme.typography.headlineSmall,
         modifier = Modifier
             .clip(CircleShape)
             .clickable(onClick = onClick)
-            .size(if (big) 72.dp else 44.dp)
+            .size(44.dp)
             .padding(8.dp),
+    )
+}
+
+/**
+ * Center transport control. A vector icon, not text: glyphs such as "↺10" wrapped
+ * onto two lines inside the circle and got worse with a larger system font.
+ */
+@Composable
+private fun TransportButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Icon(
+        imageVector = icon,
+        contentDescription = description,
+        tint = RfxOnBackground,
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .size(72.dp)
+            .padding(10.dp),
     )
 }
 
