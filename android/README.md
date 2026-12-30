@@ -11,20 +11,18 @@ Un solo APK que se adapta a **Android TV** (navegación por control remoto) y a
    código de invitación `RFX1-…` y el catálogo firmado son **byte-compatibles**
    con la malla Node (`share/`).
 
+**¿Solo quieres usarla?** Descarga el APK y sigue los pasos del
+[README principal](../README.md#en-android-tv). Este documento es para compilarla.
+
 `applicationId = com.romeflix.tv`. Todo el texto visible está en español; el
 código y los comentarios, en inglés.
 
 ## Requisitos
 
-- **Android Studio** (Koala/Ladybug o superior) con el Android SDK (Platform 34).
-- **JDK 17** (lo trae Android Studio).
-- Un dispositivo o emulador con **Android 6 (API 23)** o superior.
-  - Android TV real / TV-box: ABI **arm64-v8a**.
-  - Emulador: imagen de sistema **x86_64** (Android TV o teléfono).
-
-> El equipo de desarrollo del servidor **no tiene el SDK de Android**: este módulo
-> se compila en Android Studio, no en el CI del Pi. El código está fijado a las
-> versiones exactas del contrato (`docs/ANDROID.md`) y revisado por lectura.
+- **JDK 17** y el **SDK de Android** (Platform 34), o **Android Studio** (Koala o
+  superior), que trae ambos.
+- Un dispositivo o emulador con **Android 6 (API 23)** o superior, con procesador
+  **arm64-v8a** o **armeabi-v7a** (TV y celulares) o **x86_64** (emulador).
 
 ## Abrir y compilar
 
@@ -39,17 +37,8 @@ código y los comentarios, en inglés.
 
    El APK queda en `app/build/outputs/apk/debug/app-debug.apk`.
 
-### Nota sobre el Gradle Wrapper JAR
-
-Este repo incluye los scripts `gradlew`/`gradlew.bat` y
-`gradle/wrapper/gradle-wrapper.properties` (Gradle **8.7**, el mínimo para AGP
-8.5.2), pero **no** el binario `gradle/wrapper/gradle-wrapper.jar` (no se versiona
-binario). Android Studio lo genera al abrir el proyecto. Si compilas por línea de
-comandos sin Studio, genera el wrapper una vez con un Gradle del sistema:
-
-```bash
-gradle wrapper --gradle-version 8.7
-```
+   Fuera de Android Studio, indica dónde está el SDK con `ANDROID_HOME` o con
+   `sdk.dir=...` en `android/local.properties`.
 
 ## Instalar y ejecutar
 
@@ -67,7 +56,8 @@ en el cajón de aplicaciones.
 
 1. **Servidor**: en la pantalla de onboarding elige un RomeFlix descubierto por
    la red, o **añádelo manualmente** por host/IP (p. ej. `romeflix.local`,
-   puerto 80 por defecto).
+   puerto 80 por defecto). Un servidor lanzado con `run-native.sh` usa el puerto
+   **8080** y no se anuncia por mDNS: hay que añadirlo a mano (`IP:8080`).
 2. **Perfil**: elige o crea un perfil ("¿Quién está viendo?").
 3. **Modo P2P** (opcional): pega un código `RFX1-…` (o abre un enlace
    `romeflix-mesh://RFX1-…`) para suscribirte a un nodo y ver su contenido
@@ -75,12 +65,12 @@ en el cajón de aplicaciones.
 
 ## Probar el P2P (la parte que requiere dispositivo real)
 
-El motor jlibtorrent usa librerías nativas (`.so`) que **solo existen para las
-ABIs arm64-v8a y x86_64** (ver `abiFilters`). Por eso:
+El motor jlibtorrent usa librerías nativas (`.so`), incluidas para arm64-v8a,
+armeabi-v7a y x86_64 (ver `abiFilters`). Por eso:
 
 - **Emulador**: usa una imagen **x86_64**. Un emulador ARM traducido puede no
   cargar el `.so`.
-- **TV-box / teléfono real**: arm64-v8a.
+- **TV / teléfono real**: arm64-v8a o armeabi-v7a.
 
 Flujo de prueba de interoperabilidad con la malla Node:
 
@@ -117,12 +107,10 @@ repositorios y servicios.
 
 ## Limitaciones conocidas
 
-- El `gradle-wrapper.jar` no se versiona (lo genera Studio) — ver arriba.
-- jlibtorrent solo trae `.so` para arm64-v8a y x86_64; otras ABIs no reproducen
-  por P2P (sí por servidor).
+- El P2P directo es experimental: fuera de la red local puede no conectar si el
+  proveedor de internet usa CGNAT.
 - En modos `remux`/`transcode`/`mesh` la barra de progreso es **virtual**: el
   seek recarga la URL con `?start=N` (no hay seek nativo por Range).
 - El descubrimiento mDNS requiere que la app tenga acceso multicast en la red
   (permiso `CHANGE_WIFI_MULTICAST_STATE`); algunas redes corporativas lo bloquean:
   usa "añadir manualmente".
-- Sin SDK en el equipo del servidor, la compilación se valida en Android Studio.
