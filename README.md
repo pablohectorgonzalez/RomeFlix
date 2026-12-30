@@ -1,11 +1,14 @@
 # RomeFlix 🎬
 
-Tu Netflix casero en una Raspberry Pi. Conecta tus discos USB con videos familiares,
-películas y series, y RomeFlix construye automáticamente una plataforma de streaming
-para toda la casa: portadas, filas por categoría, perfiles, "seguir viendo" y
+Tu servidor de streaming casero, en una Raspberry Pi o en tu computadora. Conecta tus
+discos con videos familiares, películas y series, y RomeFlix construye automáticamente
+una plataforma de streaming para toda la casa: portadas, filas por categoría, perfiles, "seguir viendo" y
 reproducción en cualquier navegador — todo **100 % local, sin internet ni cuentas**.
 
-## Cómo funciona
+**¿Solo quieres probarlo?** Ve a [En tu computadora](#opción-c--en-tu-computadora-linux):
+son dos comandos.
+
+## Cómo funciona (Raspberry Pi)
 
 1. **Flashea** la imagen `romeflix-x.y.z.img.xz` en una microSD con Raspberry Pi Imager.
 2. **Primer arranque**: la Pi crea la red WiFi abierta **`RomeFlix-Setup`**. Conéctate
@@ -51,9 +54,36 @@ Preconfiguración headless opcional: crea `romeflix-setup.txt` en la partición 
 sudo ./install.sh --set-hostname   # instala paquetes, servicios y arranca RomeFlix
 ```
 
-### Opción C — Probar en tu computadora
+### Opción C — En tu computadora (Linux)
 
-- **Solo la app** (cualquier Linux/Mac con Node ≥ 18 y ffmpeg):
+Necesitas [Node.js](https://nodejs.org) 18 o superior, `git` y `ffmpeg`.
+
+```bash
+git clone https://github.com/pablohectorgonzalez/RomeFlix.git
+cd RomeFlix && ./run-native.sh
+```
+
+La primera vez instala sus dependencias. Después abre **http://localhost:8080**, crea tu
+perfil y ve a **Ajustes → Carpeta de videos** para elegir de dónde tomar las películas:
+una carpeta o un disco externo. Hay dos formas de leerla:
+
+- **Respetar mis carpetas**: usa tu orden (Películas, Series, temporadas…).
+- **Ordenar por nombre**: separa películas y series por el nombre del archivo (`S01E01`).
+
+Si agregas videos después, pulsa **Volver a escanear**. Tus archivos nunca se mueven ni se
+modifican. Para verlo en la TV o el celular, abre `http://<IP de tu computadora>:8080`
+desde la misma red (puede que tengas que permitir el puerto 8080 en el firewall).
+
+> **Fedora:** el `ffmpeg-free` que viene de serie no trae H.264 y RomeFlix no detectará tus
+> videos. Instala el `ffmpeg` completo de RPM Fusion, o pon un `ffmpeg` y un `ffprobe`
+> estáticos en `~/.local/bin`.
+
+Las opciones (puerto, carpeta de datos…) están al principio de
+[run-native.sh](run-native.sh).
+
+### Para desarrollar
+
+- **Solo el servidor web** (Linux/Mac, con los videos de ejemplo del repo):
   ```bash
   cd server && npm install
   ROMEFLIX_PORT=8080 ROMEFLIX_MEDIA=../sample-media ROMEFLIX_DATA=../.data npm start
@@ -62,6 +92,16 @@ sudo ./install.sh --set-hostname   # instala paquetes, servicios y arranca RomeF
   ver **[emulation/README.md](emulation/README.md)**.
 - **El portal WiFi sin hardware**: `ROMEFLIX_PORTAL_MOCK=1 node portal/src/index.js`
   → http://localhost:8090.
+- **La versión para navegadores de TV antiguos** (`web/js/legacy.js`) se genera a partir de
+  `web/js/`: si lo tocas, `npm install --no-save esbuild && web/build-legacy.sh`.
+
+## Seguridad
+
+RomeFlix está pensado para **la red de tu casa** y no tiene usuarios ni contraseñas:
+cualquiera conectado a tu WiFi puede ver tu biblioteca y cambiar los ajustes. **No abras su
+puerto a internet.** Para verlo desde fuera usa una VPN como WireGuard o Tailscale.
+
+En la imagen para Raspberry Pi, cambia la contraseña de SSH por defecto al entrar.
 
 ## Arquitectura
 
@@ -110,3 +150,16 @@ cd android && ./gradlew :app:assembleDebug     # → app/build/outputs/apk/debug
 `GET /api/search?q=` · `GET /api/thumb/:id.jpg` · `POST /api/scan` · `GET /api/status` ·
 perfiles y progreso en `/api/profiles` y `/api/progress`. Detalle completo en
 [docs/CONTRACT.md](docs/CONTRACT.md).
+
+## Contenido
+
+RomeFlix no incluye películas ni series, ni las busca por ti: reproduce los archivos que ya
+tienes. Los videos de `sample-media/` son cartas de ajuste generadas con FFmpeg. Usa la malla
+P2P solo con contenido propio o del que tengas derechos.
+
+## Licencia
+
+[MIT](LICENSE). Puedes usarlo, modificarlo y compartirlo. Las dependencias conservan sus
+propias licencias.
+
+Proyecto personal, sin relación con Netflix ni con ningún otro servicio de streaming.
