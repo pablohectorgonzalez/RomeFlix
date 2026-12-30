@@ -157,6 +157,10 @@ Estático: `GET /` sirve `web/`. Todas las respuestas de error: `{ "error": "men
 | `GET /api/profiles` / `POST /api/profiles {name, avatar}` / `DELETE /api/profiles/:id` | perfiles; avatar = emoji; máx 8 |
 | `POST /api/progress {profile, item, position, duration}` | guarda progreso (throttle en cliente cada ~10 s); >92 % = visto (se elimina de `continue`) |
 | `GET /api/progress?profile=<id>` | `{ "<itemId>": { position, duration, updatedAt } }` |
+| `GET /api/media-source` | Carpeta de videos (solo escritorio, `run-native.sh`): `{ editable, current:{path,mode,available}, default:{path,mode}, isDefault, places:[{kind:"drive"\|"folder",name,path,totalBytes?,freeBytes?}] }`; en la Pi `{ editable:false }` |
+| `GET /api/media-source/browse?path=` | `{ path, name, parent, dirs:[{name,path}], selectable, videoFiles, categoryFolders, suggestedMode }`. Solo dentro de la carpeta personal y de `/run/media/<usuario>`, `/media`, `/mnt` (403 fuera); solo carpetas, sin ocultas |
+| `PUT /api/media-source {path, mode}` | `mode`: `organize` (vista Películas/Series por nombre con `organize-media.py`) o `direct` (el escáner lee la carpeta tal cual). Se guarda en `dataDir/media-source.json`, se aplica al vuelo y reescanea. Rechaza (400) la carpeta personal, las bases de montaje y lo que contenga los datos de RomeFlix |
+| `DELETE /api/media-source` | vuelve a la carpeta predeterminada (`ROMEFLIX_SOURCE`) |
 
 `ItemSummary` = `{ id, type, title, year, duration, category, show, season, episode, progress? }`.
 
@@ -170,6 +174,9 @@ cliente). Validar `:id` con `^[a-f0-9]{12}$` y slugs con `^[a-z0-9-]+$`. Sin pat
 - Matar el proceso ffmpeg cuando el cliente cierra la conexión. Máx 2 transcodificaciones simultáneas (503 si se supera).
 - El reproductor web implementa **timeline virtual** para remux/transcode: barra basada en `duration`
   del item; seek = recargar `?start=N` y sumar offset a `currentTime`.
+- Con el video **copiado** y `start>0`: `-noaccurate_seek` (audio y video salen del mismo punto de
+  corte del video, que puede ser varios segundos anterior a `start`); el segundo real del t=0 va en
+  `X-RomeFlix-Start` (también en `HEAD`) y el reproductor web lo usa como offset.
 
 ### Escáner
 
@@ -178,6 +185,11 @@ cliente). Validar `:id` con `^[a-f0-9]{12}$` y slugs con `^[a-z0-9-]+$`. Sin pat
 - `ffprobe -v error -print_format json -show_format -show_streams` con concurrencia máx 2.
 - Escaneo incremental: conservar metadata si `path+size+mtime` no cambió. Ítems cuyo disco está
   desconectado se marcan `offline:true` (se excluyen de las filas, no se borran).
+- Los enlaces simbólicos se ignoran (seguridad: un USB podría apuntar a archivos del sistema), salvo
+  enlaces a archivos dentro de la vista organizada (`config.organize.target`); uno roto deja el ítem
+  `offline`. En modo organizar, `POST /api/scan` y el arranque ejecutan antes `organize-media.py`
+  (incremental; código 3 = carpeta no disponible, la vista no se toca); cada 30 s se comprueba si la
+  carpeta de origen aparece o desaparece (disco externo) y se reescanea.
 
 ## Portal WiFi (modo setup, puerto 80)
 

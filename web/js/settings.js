@@ -1,4 +1,4 @@
-// settings.js — server status, disk usage, rescan action and profile switch.
+// settings.js — server status, disk usage, media folder, rescan action and profile switch.
 
 import { api, mesh } from './api.js';
 import { getProfile } from './state.js';
@@ -104,6 +104,222 @@ export async function render(root) {
         el('p', { class: 'drive-path', text: drive.path || '' })));
     }
     return panel;
+  }
+
+  /* ---------------- Media source panel ---------------- */
+
+  // De qué carpeta toma RomeFlix los videos (solo en el equipo de escritorio; en la
+  // Raspberry Pi el servidor responde editable:false y el panel no aparece).
+  const MODE_LABEL = { organize: 'Ordenar por nombre', direct: 'Respetar mis carpetas' };
+
+  function sourcePanel() {
+    const panel = el('section', { class: 'panel source-panel' });
+    const h = el('h2');
+    h.append(icon('folder'), 'Carpeta de videos');
+    const body = el('div');
+    body.append(el('p', { class: 'source-intro', text: 'Cargando…' }));
+    panel.append(h, body);
+
+    api.mediaSource().then((info) => {
+      if (!panel.isConnected) return;
+      if (!info || !info.editable) { panel.remove(); return; }
+      showSummary(info);
+    }).catch(() => panel.remove());
+
+    function showSummary(info) {
+      body.innerHTML = '';
+      body.append(el('p', {
+        class: 'source-intro',
+        text: 'De aquí toma RomeFlix tus películas y series. Puede ser una carpeta de este equipo o un disco duro externo.',
+      }));
+
+      const list = el('dl', { class: 'kv-list' });
+      const kv = (label, value) => {
+        const dd = el('dd');
+        dd.append(value instanceof Node ? value : document.createTextNode(value));
+        list.append(el('div', { class: 'kv' }, el('dt', { text: label }), dd));
+      };
+      kv('Carpeta', el('span', { class: 'source-path', text: info.current.path }));
+      kv('Forma de leerla', MODE_LABEL[info.current.mode] || info.current.mode);
+      kv('Estado', info.current.available
+        ? el('span', { class: 'badge ok', text: 'Conectada' })
+        : el('span', { class: 'badge off', text: 'No disponible' }));
+      body.append(list);
+      if (!info.current.available) {
+        body.append(el('p', {
+          class: 'folder-facts',
+          style: 'margin-top:12px',
+          text: 'No se encuentra la carpeta. Si es un disco externo, conéctalo: sus títulos vuelven solos en menos de un minuto, con lo que llevabas visto.',
+        }));
+      }
+
+      const note = el('p', { class: 'scan-note', role: 'status' });
+      const actions = el('div', { class: 'actions' });
+      const change = el('button', { class: 'btn primary', type: 'button' });
+      change.append(icon('folder'), 'Cambiar carpeta');
+      change.addEventListener('click', () => openPicker(info));
+      actions.append(change);
+      if (!info.isDefault) {
+        const reset = el('button', { class: 'btn ghost', type: 'button', text: 'Usar la predeterminada' });
+        reset.title = info.default.path;
+        reset.addEventListener('click', async () => {
+          reset.disabled = true;
+          change.disabled = true;
+          note.textContent = 'Restableciendo…';
+          try {
+            await api.resetMediaSource();
+            waitForScan(note, 'Carpeta predeterminada restablecida. Buscando tus videos…');
+          } catch (err) {
+            note.textContent = err.message;
+            reset.disabled = false;
+            change.disabled = false;
+          }
+        });
+        actions.append(reset);
+      }
+      actions.append(note);
+      body.append(actions);
+    }
+
+    function openPicker(info) {
+      body.innerHTML = '';
+      const picker = el('div', { class: 'source-picker' });
+
+      // Accesos rápidos: discos conectados y carpetas habituales.
+      const placesLabel = el('p', { class: 'picker-label', text: 'Lugares' });
+      const places = el('div', { class: 'place-list' });
+      function drawPlaces(list) {
+        places.innerHTML = '';
+        for (const pl of list || []) {
+          const b = el('button', { class: 'place', type: 'button', title: pl.path });
+          b.append(icon(pl.kind === 'drive' ? 'drive' : 'folder'), el('span', { text: pl.name }));
+          if (pl.kind === 'drive' && pl.totalBytes) {
+            b.append(el('span', { class: 'place-size', text: formatBytes(pl.totalBytes) }));
+          }
+          b.addEventListener('click', () => browse(pl.path));
+          places.append(b);
+        }
+        if (!(list || []).some((pl) => pl.kind === 'drive')) {
+          places.append(el('span', { class: 'folder-facts', text: 'No se detecta ningún disco externo.' }));
+        }
+        const rescan = el('button', { class: 'place', type: 'button', title: 'Volver a buscar discos conectados' });
+        rescan.append(icon('refresh'), el('span', { text: 'Buscar discos' }));
+        rescan.addEventListener('click', async () => {
+          try { drawPlaces((await api.mediaSource()).places); } catch { /* se queda la lista anterior */ }
+        });
+        places.append(rescan);
+      }
+      drawPlaces(info.places);
+
+      // Carpeta que se está viendo y sus subcarpetas.
+      const head = el('div', { class: 'folder-head' });
+      const folders = el('div', { class: 'folder-list', role: 'group', 'aria-label': 'Subcarpetas' });
+      const facts = el('p', { class: 'folder-facts' });
+
+      // Cómo leer la carpeta (se sugiere según lo que contiene).
+      const modes = el('fieldset', { class: 'mode-options' });
+      modes.append(el('legend', { text: 'Cómo leer esta carpeta' }));
+      const radios = {};
+      const option = (value, title, text) => {
+        const input = el('input', { type: 'radio', name: 'source-mode', value });
+        radios[value] = input;
+        modes.append(el('label', { class: 'mode-option' }, input,
+          el('div', {}, el('strong', { text: title }), el('span', { text }))));
+      };
+      option('direct', 'Respetar mis carpetas',
+        'Usa el orden que ya tiene: carpetas Películas, Series, temporadas… Ideal para un disco ya organizado.');
+      option('organize', 'Ordenar por nombre',
+        'RomeFlix separa películas y series por el nombre del archivo (S01E01). Ideal para descargas sueltas.');
+
+      const pickNote = el('p', { class: 'scan-note', role: 'status' });
+      const useBtn = el('button', { class: 'btn primary', type: 'button', text: 'Usar esta carpeta' });
+      const cancel = el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar' });
+      cancel.addEventListener('click', () => showSummary(info));
+
+      let currentDir = null;
+      async function browse(path) {
+        folders.innerHTML = '';
+        folders.append(el('p', { class: 'folder-empty', text: 'Abriendo…' }));
+        pickNote.textContent = '';
+        try {
+          drawDir(await api.browseFolder(path));
+        } catch (err) {
+          folders.innerHTML = '';
+          folders.append(el('p', { class: 'folder-empty', text: err.message }));
+        }
+      }
+
+      function drawDir(d) {
+        currentDir = d;
+        head.innerHTML = '';
+        if (d.parent) {
+          const up = el('button', { class: 'btn ghost', type: 'button', title: d.parent });
+          up.append(icon('chevronLeft'), 'Subir');
+          up.addEventListener('click', () => browse(d.parent));
+          head.append(up);
+        }
+        head.append(icon('folder'), el('span', { class: 'folder-path', text: d.path }));
+
+        folders.innerHTML = '';
+        for (const sub of d.dirs) {
+          const row = el('button', { class: 'folder-item', type: 'button' });
+          row.append(icon('folder'), el('span', { text: sub.name }), icon('chevronRight'));
+          row.addEventListener('click', () => browse(sub.path));
+          folders.append(row);
+        }
+        if (!d.dirs.length) folders.append(el('p', { class: 'folder-empty', text: 'No hay subcarpetas.' }));
+
+        const bits = [`${d.videoFiles} video${d.videoFiles === 1 ? '' : 's'} sueltos aquí`];
+        if (d.categoryFolders.length) bits.push(`carpetas ordenadas: ${d.categoryFolders.slice(0, 4).join(', ')}`);
+        facts.textContent = bits.join(' · ');
+
+        (radios[d.suggestedMode] || radios.organize).checked = true;
+        useBtn.disabled = !d.selectable;
+        pickNote.textContent = d.selectable ? '' : 'Esta carpeta es demasiado general: entra en una carpeta o un disco concretos.';
+      }
+
+      useBtn.addEventListener('click', async () => {
+        if (!currentDir) return;
+        const mode = radios.direct.checked ? 'direct' : 'organize';
+        useBtn.disabled = true;
+        cancel.disabled = true;
+        pickNote.textContent = 'Guardando…';
+        try {
+          await api.setMediaSource(currentDir.path, mode);
+          waitForScan(pickNote, 'Carpeta cambiada. Buscando tus videos…');
+        } catch (err) {
+          pickNote.textContent = err.message;
+          useBtn.disabled = false;
+          cancel.disabled = false;
+        }
+      });
+
+      picker.append(placesLabel, places, head, folders, facts, modes,
+        el('div', { class: 'picker-actions' }, useBtn, cancel, pickNote));
+      body.append(picker);
+      browse(info.current.available ? info.current.path : undefined);
+    }
+
+    return panel;
+  }
+
+  /** Tras cambiar la carpeta: esperar al escaneo y redibujar Ajustes con el resultado. */
+  function waitForScan(noteEl, message) {
+    noteEl.textContent = message;
+    clearInterval(pollTimer);
+    pollTimer = setInterval(async () => {
+      try {
+        const s = await api.status();
+        if (!s.scanning) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+          scanMessage = `Listo: ${s.itemCount ?? 0} títulos en la biblioteca.`;
+          draw(s);
+        }
+      } catch {
+        /* error de red pasajero: seguir esperando */
+      }
+    }, 1000);
   }
 
   /* ---------------- Actions panel ---------------- */
@@ -322,7 +538,7 @@ export async function render(root) {
   function draw(s) {
     status = s;
     grid.innerHTML = '';
-    grid.append(serverPanel(s), drivesPanel(s), actionsPanel(), metadataPanel(s), meshPanel(), profilePanel());
+    grid.append(serverPanel(s), drivesPanel(s), sourcePanel(), actionsPanel(), metadataPanel(s), meshPanel(), profilePanel());
   }
 
   draw(status);

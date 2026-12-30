@@ -119,6 +119,33 @@ export const api = {
       body: JSON.stringify({ enabled: !!enabled }),
     });
   },
+
+  /* ---------------- carpeta de videos (Ajustes) ---------------- */
+
+  // { editable, current:{path,mode,available}, default, isDefault, places[] };
+  // editable:false en la Raspberry Pi (allí mandan los discos USB).
+  mediaSource() {
+    return request('/api/media-source');
+  },
+
+  // Subcarpetas de una carpeta para el selector (sin path: la carpeta personal).
+  browseFolder(path) {
+    const qs = path ? `?path=${encodeURIComponent(path)}` : '';
+    return request(`/api/media-source/browse${qs}`);
+  },
+
+  // mode: 'organize' (ordenar por nombre) | 'direct' (respetar mis carpetas).
+  setMediaSource(path, mode) {
+    return request('/api/media-source', {
+      method: 'PUT',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ path, mode }),
+    });
+  },
+
+  resetMediaSource() {
+    return request('/api/media-source', { method: 'DELETE' });
+  },
 };
 
 /**

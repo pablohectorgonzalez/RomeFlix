@@ -12,6 +12,7 @@ const { Library } = require('./library');
 const { ProfileStore } = require('./profiles');
 const { Scanner } = require('./scanner');
 const { createApiRouter } = require('./api');
+const { createMediaSourceRouter } = require('./mediasource');
 const { MetadataCache, MetaState, TmdbProvider, JikanProvider, AniListProvider } = require('./metadata');
 const { Enricher } = require('./enricher');
 const streaming = require('./streaming');
@@ -86,6 +87,7 @@ function main() {
   const app = express();
   app.disable('x-powered-by');
 
+  app.use('/api', createMediaSourceRouter({ config, scanner }));
   app.use('/api', createApiRouter({ config, library, profiles, scanner, enricher, metaState, version: pkg.version }));
 
   // Static SPA. express.static resolves paths safely (no traversal).

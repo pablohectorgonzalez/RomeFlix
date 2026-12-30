@@ -267,6 +267,7 @@ class Scanner {
     this.enricher = enricher || null;
     this.scanning = false;
     this._pending = false;
+    this._pendingOrganize = false;
     this._watchers = [];
     this._watchedRoots = new Set();
     this._debounceTimer = null;
@@ -295,21 +296,58 @@ class Scanner {
     this._watchedRoots.clear();
   }
 
-  /** Fire-and-forget scan trigger. Returns false when a scan is already running. */
-  requestScan() {
+  /**
+   * Fire-and-forget scan trigger. Returns false when a scan is already running.
+   * organize=false is for scans triggered by the media-root watcher: organizing
+   * touches that root, so it would re-trigger the watcher forever.
+   */
+  requestScan({ organize = true } = {}) {
     if (this.scanning) {
       this._pending = true;
+      this._pendingOrganize = this._pendingOrganize || organize;
       return false;
     }
-    this.scan().catch((err) => console.error(`[scanner] Error inesperado durante el escaneo: ${err.message}`));
+    this.scan({ organize }).catch((err) => console.error(`[scanner] Error inesperado durante el escaneo: ${err.message}`));
     return true;
   }
 
-  async scan() {
+  /**
+   * Modo "carpeta organizada" (config.organize: ROMEFLIX_ORGANIZE + ROMEFLIX_SOURCE):
+   * la carpeta multimedia es una vista Movies/Shows de enlaces que organize-media.py
+   * construye a partir de la carpeta de origen. Se resincroniza antes de cada escaneo
+   * pedido (arranque y "Volver a escanear"); sin esto, lo que se agrega al origen no
+   * aparecía hasta reiniciar el servidor. Un fallo se registra y el escaneo sigue.
+   */
+  _organize() {
+    const org = this.config.organize;
+    if (!org) return Promise.resolve();
+    return new Promise((resolve) => {
+      execFile('python3', ['-I', org.script, org.source, org.target],
+        { timeout: 120000, killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024 },
+        (err, stdout, stderr) => {
+          if (err && err.code === 3) {
+            // Código 3: la carpeta no está disponible (disco desconectado o sin
+            // montar). La vista se deja intacta y sus elementos quedan sin conexión.
+            const why = String(stdout || '').trim().split('\n').pop();
+            console.log(`[scanner] ${why || `Carpeta ${org.source} no disponible`}`);
+          } else if (err) {
+            const why = String(stderr || '').trim().split('\n').pop() || err.message;
+            console.error(`[scanner] No se pudo organizar ${org.source}: ${why}`);
+          } else {
+            const summary = String(stdout).split('\n').find((l) => l.startsWith('peliculas:'));
+            if (summary) console.log(`[scanner] Carpeta ${org.source} organizada: ${summary.trim()}`);
+          }
+          resolve();
+        });
+    });
+  }
+
+  async scan({ organize = true } = {}) {
     if (this.scanning || this._stopped) return false;
     this.scanning = true;
     const startedAt = Date.now();
     try {
+      if (organize) await this._organize();
       console.log('[scanner] Escaneando la biblioteca…');
       const candidates = await this._collectCandidates();
       const previous = this.library.data.items;
@@ -364,11 +402,39 @@ class Scanner {
       this.scanning = false;
       this._setupWatchers();
       if (this._pending && !this._stopped) {
+        const organizeNext = this._pendingOrganize;
         this._pending = false;
-        setImmediate(() => this.requestScan());
+        this._pendingOrganize = false;
+        setImmediate(() => this.requestScan({ organize: organizeNext }));
       }
     }
     return true;
+  }
+
+  /* ---------------- symlinks ---------------- */
+
+  /*
+   * Enlaces simbólicos. El escáner los ignora: un disco USB podría traer un
+   * "x.mkv" que apunte a un archivo del sistema y la web lo serviría. EXCEPCIÓN:
+   * la vista organizada (config.organize.target), cuyos enlaces crea
+   * organize-media.py hacia la carpeta que eligió el usuario; si esa carpeta está
+   * en otro disco no caben enlaces duros y son simbólicos. Solo cuentan enlaces a
+   * ARCHIVOS (_addFile hace stat y exige un archivo regular; un enlace a carpeta
+   * no se recorre), y uno roto —disco desconectado— falla ese stat y deja el
+   * elemento "sin conexión" en vez de borrarlo.
+   */
+  _linksAllowedIn(dirPath) {
+    const view = this.config.organize && this.config.organize.target;
+    return !!view && (dirPath === view || dirPath.startsWith(view + path.sep));
+  }
+
+  _skipEntry(dirPath, entry) {
+    if (isIgnoredName(entry.name)) return true;
+    return entry.isSymbolicLink() && !this._linksAllowedIn(dirPath);
+  }
+
+  _isFileEntry(dirPath, entry) {
+    return entry.isFile() || (entry.isSymbolicLink() && this._linksAllowedIn(dirPath));
   }
 
   /* ---------------- candidate collection ---------------- */
@@ -389,7 +455,7 @@ class Scanner {
         continue;
       }
       for (const entry of entries) {
-        if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+        if (this._skipEntry(root, entry)) continue;
         const full = path.join(root, entry.name);
         if (entry.isDirectory()) {
           const categoryKey = categoryForFolder(entry.name);
@@ -400,7 +466,7 @@ class Scanner {
             // A mounted drive: its top-level folders classify the content.
             await this._scanDrive(root, full, candidates);
           }
-        } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+        } else if (this._isFileEntry(root, entry) && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
           await this._addFile(root, full, this._plainFields(full, 'home', 'video'), candidates);
         }
       }
@@ -418,13 +484,13 @@ class Scanner {
       return;
     }
     for (const entry of entries) {
-      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      if (this._skipEntry(drivePath, entry)) continue;
       const full = path.join(drivePath, entry.name);
       if (entry.isDirectory()) {
         const categoryKey = categoryForFolder(entry.name);
         // Unknown root folders become their own collection (category = folder name).
         await this._scanCategory(root, full, categoryKey || entry.name, out);
-      } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+      } else if (this._isFileEntry(drivePath, entry) && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
         // Loose files at the drive root go to the home category.
         await this._addFile(root, full, this._plainFields(full, 'home', 'video'), out);
       }
@@ -454,11 +520,11 @@ class Scanner {
     const subdirs = [];
     const directVideos = [];
     for (const entry of entries) {
-      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      if (this._skipEntry(dirPath, entry)) continue;
       const full = path.join(dirPath, entry.name);
       if (entry.isDirectory()) {
         subdirs.push(full);
-      } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+      } else if (this._isFileEntry(dirPath, entry) && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
         directVideos.push(full);
       }
     }
@@ -530,7 +596,7 @@ class Scanner {
     if (!norm) return false;
     let variants = 0;
     for (const entry of entries) {
-      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      if (this._skipEntry(dirPath, entry)) continue;
       if (entry.isDirectory() && normalizeText(entry.name).startsWith(norm)) {
         if (++variants >= 2) return true;
       }
@@ -554,11 +620,11 @@ class Scanner {
     const subfolders = [];
     const directVideos = [];
     for (const entry of entries) {
-      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      if (this._skipEntry(dirPath, entry)) continue;
       const full = path.join(dirPath, entry.name);
       if (entry.isDirectory()) {
         subfolders.push({ name: entry.name, path: full });
-      } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+      } else if (this._isFileEntry(dirPath, entry) && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
         directVideos.push(full);
       }
     }
@@ -592,11 +658,11 @@ class Scanner {
     const entries = await this._readDirEntries(dirPath);
     if (entries === null) return acc;
     for (const entry of entries) {
-      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      if (this._skipEntry(dirPath, entry)) continue;
       const full = path.join(dirPath, entry.name);
       if (entry.isDirectory()) {
         await this._collectVideoFiles(full, depth + 1, acc);
-      } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+      } else if (this._isFileEntry(dirPath, entry) && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
         acc.push(full);
       }
     }
@@ -613,7 +679,7 @@ class Scanner {
       return;
     }
     for (const entry of entries) {
-      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      if (this._skipEntry(showsDir, entry)) continue;
       const full = path.join(showsDir, entry.name);
       if (entry.isDirectory()) {
         const { title: showTitle, year: showYear } = parseName(entry.name);
@@ -627,7 +693,7 @@ class Scanner {
         } else {
           await this._scanShowFolder(root, full, showTitle, showYear, null, out, 0);
         }
-      } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+      } else if (this._isFileEntry(showsDir, entry) && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
         // Episode file directly under the shows root: derive the show from the name.
         const base = path.basename(entry.name, path.extname(entry.name));
         const tag = parseEpisodeTag(base);
@@ -648,13 +714,13 @@ class Scanner {
       return;
     }
     for (const entry of entries) {
-      if (isIgnoredName(entry.name) || entry.isSymbolicLink()) continue;
+      if (this._skipEntry(dirPath, entry)) continue;
       const full = path.join(dirPath, entry.name);
       if (entry.isDirectory()) {
         const season = parseSeasonFolder(entry.name);
         await this._scanShowFolder(root, full, showTitle, showYear,
           season !== null ? season : seasonFromFolder, out, depth + 1);
-      } else if (entry.isFile() && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
+      } else if (this._isFileEntry(dirPath, entry) && isVideoFile(entry.name) && !isSampleFile(entry.name)) {
         await this._addFile(root, full, this._episodeFields(full, showTitle, showYear, seasonFromFolder), out);
       }
     }
@@ -730,7 +796,11 @@ class Scanner {
     try {
       stat = await fsp.stat(absPath);
     } catch (err) {
-      console.warn(`[scanner] No se pudo leer ${absPath}: ${err.message}`);
+      // Enlace roto de la vista organizada = su disco está desconectado: es lo
+      // esperado, no se avisa archivo por archivo (el elemento queda sin conexión).
+      if (!(err.code === 'ENOENT' && this._linksAllowedIn(path.dirname(absPath)))) {
+        console.warn(`[scanner] No se pudo leer ${absPath}: ${err.message}`);
+      }
       this._scanFailedPaths.add(absPath);
       return;
     }
@@ -896,18 +966,47 @@ class Scanner {
   _onFsEvent() {
     if (this._stopped) return;
     clearTimeout(this._debounceTimer);
-    this._debounceTimer = setTimeout(() => this.requestScan(), WATCH_DEBOUNCE_MS);
+    this._debounceTimer = setTimeout(() => this.requestScan({ organize: false }), WATCH_DEBOUNCE_MS);
+  }
+
+  /**
+   * La carpeta de medios cambió (Ajustes → Carpeta de videos): vigilar las raíces
+   * nuevas y escanear organizando. Si hay un escaneo en curso, queda pendiente.
+   */
+  reconfigure() {
+    this._sourceAvailable = undefined;
+    this._setupWatchers();
+    return this.requestScan({ organize: true });
   }
 
   _retryMissingRoots() {
     if (this._stopped || this.scanning) return;
+    // Carpeta de videos elegida en Ajustes (escritorio): puede estar en un disco
+    // externo que se monta después de arrancar o se desenchufa. En modo organizar se
+    // mira la carpeta de origen; en "respetar mis carpetas", la raíz misma (el
+    // fs.watch sobre un disco desmontado puede quedarse pegado al directorio viejo
+    // y no avisar). Vacía cuenta como no disponible: es un punto de montaje sin
+    // disco. Al cambiar, se vuelve a vigilar y se reescanea (organizando si toca).
+    const org = this.config.organize;
+    const watched = org ? org.source : (this.config.mediaSource ? this.config.mediaRoots[0] : null);
+    if (watched) {
+      let available = false;
+      try { available = fs.readdirSync(watched).length > 0; } catch { /* no disponible */ }
+      const changed = this._sourceAvailable !== undefined && available !== this._sourceAvailable;
+      this._sourceAvailable = available;
+      if (changed) {
+        this._setupWatchers();
+        this.requestScan({ organize: !!org });
+        return;
+      }
+    }
     for (const root of this.config.mediaRoots) {
       if (!this._watchedRoots.has(root) && fs.existsSync(root)) {
-        this.requestScan(); // scan() re-establishes watchers when it finishes
+        this.requestScan({ organize: false }); // scan() re-establishes watchers when it finishes
         return;
       }
     }
   }
 }
 
-module.exports = { Scanner, parseName, parseEpisodeTag, parseSeasonLabel, slugify, normalizeText, hashId, VIDEO_EXTENSIONS };
+module.exports = { Scanner, parseName, parseEpisodeTag, parseSeasonLabel, slugify, normalizeText, hashId, VIDEO_EXTENSIONS, categoryForFolder };

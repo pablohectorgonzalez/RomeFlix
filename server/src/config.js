@@ -5,6 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { initMediaSource } = require('./mediasource');
 
 const DEFAULTS = {
   port: 80,
@@ -118,6 +119,19 @@ function loadConfig() {
   config.mediaRoots = config.mediaRoots.map((p) => path.resolve(String(p)));
   config.dataDir = path.resolve(String(config.dataDir));
 
+  // Modo "carpeta organizada" (run-native.sh con ROMEFLIX_ORGANIZE=1): la 1ª carpeta
+  // multimedia es una vista Movies/Shows de enlaces que organize-media.py construye a
+  // partir de ROMEFLIX_SOURCE; el escáner la resincroniza antes de cada escaneo pedido.
+  config.organize = null;
+  if (process.env.ROMEFLIX_ORGANIZE !== undefined && envFlag(process.env.ROMEFLIX_ORGANIZE) &&
+      process.env.ROMEFLIX_SOURCE) {
+    config.organize = {
+      source: path.resolve(process.env.ROMEFLIX_SOURCE),
+      target: config.mediaRoots[0],
+      script: path.resolve(__dirname, '..', '..', 'organize-media.py'),
+    };
+  }
+
   if (!config.mesh || typeof config.mesh !== 'object') config.mesh = { ...DEFAULTS.mesh };
   config.mesh.enabled = config.mesh.enabled !== false;
   config.mesh.url = normalizeMeshUrl(config.mesh.url);
@@ -142,6 +156,9 @@ function loadConfig() {
   if (config.metadata.enabled && config.metadata.provider === 'tmdb' && !config.metadata.tmdbApiKey) {
     console.warn('[config] metadata.enabled sin tmdbApiKey; funciona en modo solo caché (sin consultas a TMDB)');
   }
+
+  // Carpeta de videos elegida desde la web (Ajustes), si la hay: gana sobre el entorno.
+  initMediaSource(config);
 
   return config;
 }
